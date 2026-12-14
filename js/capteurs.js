@@ -11,6 +11,14 @@
 import { GESTES } from './config.js';
 import { lireConvention, ecrireConvention } from './stockage.js';
 
+// iOS (Safari et tous les navigateurs iPhone, qui utilisent WebKit) renvoie
+// accelerationIncludingGravity avec les 3 axes INVERSÉS par rapport à la norme W3C :
+// téléphone à plat écran vers le haut → z ≈ -9,81 sur iPhone, +9,81 sur Android.
+// On part de ce sens par défaut, puis on le confirme automatiquement (voir _detecterConvention).
+const ESTIOS = /iP(hone|od|ad)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const CONVENTION_DEFAUT = ESTIOS ? -1 : 1;
+
 // iOS 13+ : l'accès aux capteurs demande une autorisation explicite,
 // qui ne peut être demandée QUE dans un gestionnaire de clic/toucher.
 export function permissionNecessaire() {
@@ -60,7 +68,7 @@ class FluxCapteurs {
     this.dernier = null;           // dernier échantillon lissé
     this.dernierTemps = 0;
     this.inverser = false;         // réglage utilisateur « Inverser haut/bas »
-    this.convention = lireConvention() ?? 1; // +1 = norme W3C ; -1 = axes inversés
+    this.convention = lireConvention() ?? CONVENTION_DEFAUT; // +1 = norme W3C ; -1 = axes inversés (iOS)
     this.conventionDetectee = lireConvention() !== null;
     this._compteurDetection = 0;
     this._surMouvement = this._surMouvement.bind(this);
@@ -99,6 +107,12 @@ class FluxCapteurs {
     ecrireConvention(c);
   }
 
+  // Bouton « Texte à l'envers ? » : inverse le sens (rotation de l'écran ET haut/bas)
+  retournerConvention() {
+    this.definirConvention(-this.convention);
+    this.tampon = [];
+  }
+
   _surMouvement(e) {
     const a = e.accelerationIncludingGravity;
     if (!a || a.x === null || a.z === null) return;
@@ -130,11 +144,12 @@ class FluxCapteurs {
   // la gravité est le long de y : son signe révèle la convention de l'appareil.
   _detecterConvention(x, y, z) {
     if (this.conventionDetectee) return;
+    // On tolère un téléphone incliné en arrière (tenu en main), mais pas couché à plat.
     const portrait = window.innerHeight > window.innerWidth;
-    if (portrait && Math.abs(y) > 7 && Math.abs(z) < 6 && Math.abs(x) < 4) {
-      this._compteurDetection++;
-      if (this._compteurDetection > 30) this.definirConvention(Math.sign(y));
-    } else {
+    if (portrait && Math.abs(y) > 4 && Math.abs(x) < 3.5 && Math.abs(y) > Math.abs(x) * 2) {
+      this._compteurDetection += Math.sign(y);
+      if (Math.abs(this._compteurDetection) > 20) this.definirConvention(Math.sign(this._compteurDetection));
+    } else if (Math.abs(x) > 6) {
       this._compteurDetection = 0;
     }
   }

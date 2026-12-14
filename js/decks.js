@@ -9,7 +9,7 @@ export const DECKS = [
     id: 'test',
     nom: 'Paquet test',
     emoji: '🧪',
-    couleur: '#7c5cff',
+    couleur: '#f4e83c',
     description: 'Un paquet de 25 mots simples pour tester le jeu : gestes, sons, vidéo et récap.',
     mots: [
       'Chat', 'Pizza', 'Tour Eiffel', 'Guitare', 'Pompier',
@@ -37,7 +37,7 @@ export function construireMelange(paquets) {
     id: MELANGE_ID,
     nom: 'Mélange',
     emoji: '🎲',
-    couleur: '#ff4d8d',
+    couleur: '#f48dba',
     description: `Des mots piochés dans tous les paquets (${paquets.length} paquets).`,
     mots,
     special: true,

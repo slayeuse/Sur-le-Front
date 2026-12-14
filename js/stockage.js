@@ -94,7 +94,7 @@ export function validerPaquet(brut) {
   if (mots.length < MOTS_MIN_PAQUET) {
     return { ok: false, erreur: `Il faut au moins ${MOTS_MIN_PAQUET} mots différents (actuellement ${mots.length}).` };
   }
-  const couleur = /^#[0-9a-f]{6}$/i.test(brut.couleur || '') ? brut.couleur : '#3aa0ff';
+  const couleur = /^#[0-9a-f]{6}$/i.test(brut.couleur || '') ? brut.couleur.toLowerCase() : '#9ecbf3';
   const emoji = String(brut.emoji || '🃏').trim().slice(0, 8) || '🃏';
   const description = String(brut.description || '').trim().slice(0, 200);
   return {

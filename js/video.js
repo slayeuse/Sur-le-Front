@@ -165,62 +165,67 @@ export class Enregistreur {
       c.restore();
     }
 
-    // --- Mot en cours (bandeau du haut) ---
-    const grad = c.createLinearGradient(0, 0, 0, 200);
-    grad.addColorStop(0, 'rgba(0,0,0,0.75)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, LARGEUR, 200);
-
+    // --- Surimpressions : pilules plates, texte noir (même style que l'app) ---
+    const police = t => `700 ${t}px "Helvetica Neue", Helvetica, -apple-system, system-ui, sans-serif`;
+    const pilule = (x, y, w, h, couleur) => {
+      const r = h / 2;
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+      c.lineTo(x + r, y + h);
+      c.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+      c.closePath();
+      c.fillStyle = couleur;
+      c.fill();
+    };
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const police = '900 {T}px ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif';
+
     if (this.etat.decompte) {
-      c.font = police.replace('{T}', 220);
-      c.fillStyle = '#fff';
-      c.fillText(String(this.etat.decompte), LARGEUR / 2, HAUTEUR / 2);
+      pilule(LARGEUR / 2 - 130, HAUTEUR / 2 - 130, 260, 260, '#f4e83c');
+      c.font = police(180);
+      c.fillStyle = '#000';
+      c.fillText(String(this.etat.decompte), LARGEUR / 2, HAUTEUR / 2 + 8);
     } else if (this.etat.mot) {
-      let taille = 96;
-      c.font = police.replace('{T}', taille);
-      while (c.measureText(this.etat.mot).width > LARGEUR - 260 && taille > 30) {
+      let taille = 78;
+      c.font = police(taille);
+      while (c.measureText(this.etat.mot).width > LARGEUR - 340 && taille > 28) {
         taille -= 4;
-        c.font = police.replace('{T}', taille);
+        c.font = police(taille);
       }
-      c.lineWidth = 8;
-      c.strokeStyle = 'rgba(0,0,0,0.6)';
-      c.strokeText(this.etat.mot, LARGEUR / 2, 80);
-      c.fillStyle = '#fff';
-      c.fillText(this.etat.mot, LARGEUR / 2, 80);
+      const w = c.measureText(this.etat.mot).width + 80;
+      const h = taille * 1.5;
+      pilule(LARGEUR / 2 - w / 2, 28, w, h, '#fff');
+      c.fillStyle = '#000';
+      c.fillText(this.etat.mot, LARGEUR / 2, 28 + h / 2 + 3);
     }
 
     // --- Chrono ---
     if (this.etat.restant !== null && this.etat.restant !== undefined) {
       const r = Math.max(0, Math.ceil(this.etat.restant));
-      c.fillStyle = r <= 5 ? 'rgba(255,70,70,0.9)' : 'rgba(0,0,0,0.6)';
-      c.beginPath();
-      c.arc(LARGEUR - 70, 70, 46, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#fff';
-      c.font = police.replace('{T}', 44);
-      c.fillText(String(r), LARGEUR - 70, 72);
+      pilule(LARGEUR - 148, 36, 116, 72, r <= 5 ? '#fff' : '#000');
+      c.fillStyle = r <= 5 ? '#000' : '#fff';
+      c.font = police(40);
+      c.fillText(String(r), LARGEUR - 90, 74);
     }
 
-    // --- Bandeau TROUVÉ / PASSE ---
+    // --- Bandeau Trouvé / Passe ---
     const b = this.etat.bandeau;
-    if (b && performance.now() - b.t < 1100) {
+    const bandeauVisible = b && performance.now() - b.t < 1100;
+    if (bandeauVisible) {
       const trouve = b.type === 'trouve';
-      c.fillStyle = trouve ? 'rgba(22,200,110,0.92)' : 'rgba(255,140,20,0.92)';
-      c.fillRect(0, HAUTEUR - 150, LARGEUR, 150);
-      c.fillStyle = '#fff';
-      c.font = police.replace('{T}', 96);
-      c.fillText(trouve ? 'TROUVÉ !' : 'PASSE', LARGEUR / 2, HAUTEUR - 72);
+      pilule(40, HAUTEUR - 170, LARGEUR - 80, 130, trouve ? '#2ec66b' : '#f47b3f');
+      c.fillStyle = '#000';
+      c.font = police(86);
+      c.fillText(trouve ? 'Trouvé !' : 'Passe', LARGEUR / 2, HAUTEUR - 102);
     }
 
     // --- Signature ---
     c.textAlign = 'left';
-    c.font = '700 26px ui-rounded, system-ui, sans-serif';
-    c.fillStyle = 'rgba(255,255,255,0.7)';
-    c.fillText(APP_NAME, 24, HAUTEUR - (b && performance.now() - b.t < 1100 ? 175 : 30));
+    c.font = police(24);
+    c.fillStyle = 'rgba(255,255,255,0.75)';
+    c.fillText(APP_NAME, 40, bandeauVisible ? HAUTEUR - 196 : HAUTEUR - 36);
   }
 }
 

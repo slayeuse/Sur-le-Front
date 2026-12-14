@@ -11,7 +11,7 @@ import {
   flux, DetecteurGestes, permissionNecessaire, demanderPermission, capteursExistent,
   MESSAGE_REFUS, rotationPourGravite,
 } from './capteurs.js';
-import { Manche, Pioche } from './jeu.js';
+import { Manche, Pioche, couleurTexte } from './jeu.js';
 import { Enregistreur, videoPossible, partagerVideo, telechargerVideo } from './video.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,10 +33,55 @@ const etat = {
 };
 if (etat.partie && !etat.partie.termine) etat.mode = 'equipes';
 
+// Palette : couleurs vives et plates, toutes lisibles avec du texte noir
+const PALETTE = ['#f4e83c', '#2ec66b', '#f47b3f', '#6f7ef3', '#f48dba', '#ee5d5b', '#9ecbf3', '#c3e85a', '#c7a2f5', '#63d9c6'];
 const NOMS_EQUIPES = ['Les Lions', 'Les Requins', 'Les Aigles', 'Les Loups', 'Les Pandas', 'Les Dragons'];
-const COULEURS_EQUIPES = ['#ffd23f', '#3aa0ff', '#ff4d8d', '#16c86e', '#a855f7', '#ff8c14'];
+const COULEURS_EQUIPES = ['#f4e83c', '#9ecbf3', '#f48dba', '#2ec66b', '#c7a2f5', '#f47b3f'];
 const EMOJIS = ['🎬', '🎵', '⚽', '🍔', '🐶', '🌍', '🦸', '🎮', '📺', '🏰', '🚗', '🎨', '🎄', '👑', '🤖', '🧙', '🏝️', '😂'];
-const COULEURS = ['#7c5cff', '#ff4d8d', '#ff8c14', '#f5b400', '#16c86e', '#14b8a6', '#3aa0ff', '#2563eb', '#a855f7', '#ef3b55', '#64748b', '#9a6b3f'];
+const COULEURS = PALETTE;
+const couleurPalette = i => PALETTE[i % PALETTE.length];
+
+// Pilule colorée (liste façon « habitudes ») : nom à gauche, info à droite
+function pilule({ nom, info = '', sousInfo = '', couleur = PALETTE[0], balise = 'button', classe = '', data = {} }) {
+  const el = document.createElement(balise);
+  el.className = 'pilule ' + classe;
+  if (balise === 'button') el.type = 'button';
+  el.style.setProperty('--c', couleur);
+  el.style.setProperty('--ct', couleurTexte(couleur));
+  Object.entries(data).forEach(([k, v]) => { el.dataset[k] = v; });
+  el.innerHTML = `<span class="pilule-nom">${echapper(nom)}</span><span class="pilule-info">${echapper(info)}${sousInfo ? `<small>${echapper(sousInfo)}</small>` : ''}</span>`;
+  return el;
+}
+
+// Collage de pilules inclinées (écran d'accueil iOS, relais, vainqueur)
+function collage(conteneur, bouts) {
+  conteneur.innerHTML = '';
+  bouts.forEach((b, i) => {
+    const d = document.createElement('div');
+    d.className = 'bout';
+    d.textContent = b.t;
+    d.style.cssText = `--x:${b.x};--y:${b.y};--r:${b.r}deg;--c:${b.c};--d:${(i * 0.07).toFixed(2)}s;` +
+      (b.h ? `--h:${b.h}px;` : '') + (b.ts ? `--t:${b.ts}px;` : '');
+    d.style.color = couleurTexte(b.c);
+    conteneur.appendChild(d);
+  });
+}
+
+const COLLAGE_ACCUEIL = [
+  { t: 'Trouvé', c: '#2ec66b', x: '24%', y: '13%', r: -28 },
+  { t: 'Tour Eiffel', c: '#f47b3f', x: '80%', y: '12%', r: 62 },
+  { t: 'Mime', c: '#9ecbf3', x: '90%', y: '44%', r: -10 },
+  { t: 'Pizza', c: '#ee5d5b', x: '50%', y: '40%', r: 64, h: 110, ts: 40 },
+  { t: 'Passe', c: '#f48dba', x: '14%', y: '52%', r: 34 },
+  { t: 'Chante', c: '#6f7ef3', x: '76%', y: '74%', r: -52 },
+  { t: 'Accent', c: '#c3e85a', x: '8%', y: '86%', r: 18 },
+  { t: 'Devine !', c: '#f4e83c', x: '44%', y: '84%', r: -16, h: 112, ts: 42 },
+];
+const COLLAGE_RELAIS = [
+  { t: 'À toi', c: '#f4e83c', x: '30%', y: '34%', r: -14, h: 104, ts: 42 },
+  { t: 'Sur le front', c: '#9ecbf3', x: '64%', y: '66%', r: 12 },
+  { t: 'Prêt ?', c: '#f48dba', x: '84%', y: '26%', r: 58 },
+];
 
 // ---------- Utilitaires d'interface ----------
 let ecranCourant = null;
@@ -113,14 +158,14 @@ function piochePour(paquet) {
 // ACCUEIL
 // ============================================================
 function rendreAccueil() {
-  $$('.mode').forEach(b => b.classList.toggle('actif', b.dataset.mode === etat.mode));
+  $$('.onglet').forEach(b => b.classList.toggle('actif', b.dataset.mode === etat.mode));
 
   const bandeau = $('#bandeau-equipes');
   const p = etat.partie;
   if (etat.mode === 'equipes' && p && !p.termine) {
     const eq = p.equipes[p.tour];
-    bandeau.innerHTML = `<p>Manche ${p.manche}/${p.manches}<br><small>Au tour de</small> ${echapper(eq.nom)}<br><small>Choisissez un paquet</small></p>
-      <button class="btn secondaire" data-action="voir-scores">Scores</button>`;
+    bandeau.innerHTML = `<p>Manche ${p.manche}/${p.manches} · au tour de<strong>${echapper(eq.nom)}</strong></p>
+      <button class="btn blanc" data-action="voir-scores">Scores</button>`;
     bandeau.hidden = false;
   } else {
     bandeau.hidden = true;
@@ -129,26 +174,18 @@ function rendreAccueil() {
   const grille = $('#grille-paquets');
   grille.innerHTML = '';
   for (const pq of paquetsAffiches()) {
-    const b = document.createElement('button');
-    b.className = 'carte-paquet';
-    b.style.setProperty('--c', pq.couleur);
-    b.dataset.paquet = pq.id;
-    b.innerHTML = `
-      ${pq.perso ? '<span class="carte-badge">Perso</span>' : ''}
-      <span class="carte-emoji">${echapper(pq.emoji)}</span>
-      <span><span class="carte-nom">${echapper(pq.nom)}</span><br><span class="carte-nb">${pluriel(pq.mots.length, 'mot')}</span></span>`;
-    grille.appendChild(b);
+    grille.appendChild(pilule({
+      nom: pq.nom, info: String(pq.mots.length), sousInfo: pq.perso ? 'perso' : '',
+      couleur: pq.couleur, data: { paquet: pq.id },
+    }));
   }
-  const creer = document.createElement('button');
-  creer.className = 'carte-creer';
-  creer.dataset.action = 'creer-paquet';
-  creer.innerHTML = '<span>+</span><span>Créer un paquet</span>';
+  const creer = pilule({ nom: '+ Créer un paquet', classe: 'contour', data: { action: 'creer-paquet' } });
   grille.appendChild(creer);
 
   const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   const ios = /iP(hone|od|ad)/.test(navigator.userAgent);
   $('#pied-accueil').innerHTML = `${echapper(APP_NAME)} · v${APP_VERSION}` +
-    (ios && !standalone ? '<br>Astuce : Partager › « Sur l\'écran d\'accueil » pour jouer en plein écran.' : '');
+    (ios && !standalone ? '<br>Partager › « Sur l\'écran d\'accueil » pour jouer en plein écran.' : '');
 }
 
 // ============================================================
@@ -158,17 +195,20 @@ function ouvrirPaquet(id) {
   const p = paquetParId(id);
   if (!p) { toast('Paquet introuvable'); return rendreAccueil(); }
   etat.paquet = p;
-  $('#fiche-carte').style.setProperty('--c', p.couleur);
-  $('#fiche-emoji').textContent = p.emoji;
-  $('#fiche-nom').textContent = p.nom;
-  $('#fiche-nb').textContent = pluriel(p.mots.length, 'mot');
+  const hero = $('#fiche-nom');
+  hero.style.setProperty('--c', p.couleur);
+  hero.style.setProperty('--ct', couleurTexte(p.couleur));
+  hero.textContent = p.nom;
+  // Réduit la taille si le nom est long
+  hero.style.fontSize = p.nom.length > 18 ? '30px' : p.nom.length > 12 ? '36px' : '';
+  $('#fiche-nb').textContent = `${p.emoji} ${pluriel(p.mots.length, 'mot')}`;
   $('#fiche-desc').textContent = p.description || '';
   $('#fiche-desc').hidden = !p.description;
 
   const tour = $('#fiche-tour');
   if (etat.mode === 'equipes' && etat.partie && !etat.partie.termine) {
     const pt = etat.partie;
-    tour.textContent = `👥 Au tour de : ${pt.equipes[pt.tour].nom} (manche ${pt.manche}/${pt.manches})`;
+    tour.textContent = `Au tour de ${pt.equipes[pt.tour].nom} · manche ${pt.manche}/${pt.manches}`;
     tour.hidden = false;
   } else tour.hidden = true;
 
@@ -291,7 +331,7 @@ function finDeManche(paquet, { resultats, video, avecVideo }) {
 function rendreRecap() {
   const d = etat.dernier;
   d.score = d.resultats.filter(r => r.statut === 'trouve').length;
-  $('#recap-sur').textContent = d.enEquipes ? `${d.equipe} · ${d.paquet.emoji} ${d.paquet.nom}` : `${d.paquet.emoji} ${d.paquet.nom}`;
+  $('#recap-sur').textContent = d.enEquipes ? `${d.equipe} · ${d.paquet.nom}` : d.paquet.nom;
   $('#recap-score').textContent = d.score;
   $('#recap-label').textContent = d.score > 1 ? 'mots trouvés' : 'mot trouvé';
   const liste = $('#recap-mots');
@@ -299,10 +339,19 @@ function rendreRecap() {
   if (!d.resultats.length) {
     liste.innerHTML = '<li class="vide">Aucun mot joué.</li>';
   }
+  let n = 0;
   d.resultats.forEach((r, i) => {
     const li = document.createElement('li');
-    li.className = r.statut;
-    li.innerHTML = `<button type="button" data-index="${i}" aria-label="${echapper(r.mot)} : ${r.statut === 'trouve' ? 'trouvé' : 'passé'}">${r.statut === 'trouve' ? '✓ ' : ''}${echapper(r.mot)}</button>`;
+    const trouve = r.statut === 'trouve';
+    const b = pilule({
+      nom: r.mot,
+      info: trouve ? 'trouvé' : (r.fin ? 'fin du temps' : 'passé'),
+      couleur: trouve ? couleurPalette(n++) : '#1c1c1e',
+      classe: trouve ? '' : 'barree',
+      data: { index: i },
+    });
+    b.setAttribute('aria-label', `${r.mot} : ${trouve ? 'trouvé' : 'passé'}. Toucher pour corriger.`);
+    li.appendChild(b);
     liste.appendChild(li);
   });
   stock.majHistorique(d.historiqueId, { score: d.score });
@@ -354,10 +403,11 @@ function rendreConfigEquipes() {
     seg.appendChild(b);
   }
   const noms = $('#eq-noms');
+  noms.className = 'noms-equipes';
   noms.innerHTML = '';
   for (let i = 0; i < c.nombre; i++) {
     const l = document.createElement('label');
-    l.innerHTML = `<span class="pastille" style="--c:${COULEURS_EQUIPES[i]}"></span><input type="text" maxlength="24" data-eq-nom="${i}" value="${echapper(c.noms[i] || NOMS_EQUIPES[i])}" aria-label="Nom de l'équipe ${i + 1}">`;
+    l.innerHTML = `<input type="text" maxlength="24" data-eq-nom="${i}" style="--c:${COULEURS_EQUIPES[i]}" value="${echapper(c.noms[i] || NOMS_EQUIPES[i])}" aria-label="Nom de l'équipe ${i + 1}">`;
     noms.appendChild(l);
   }
   $('#eq-manches').textContent = c.manches;
@@ -405,11 +455,11 @@ function classement(p) {
 function rendreTableau(ol, p, courant = null) {
   ol.innerHTML = '';
   const tri = classement(p);
-  tri.forEach((e, rang) => {
-    const li = document.createElement('li');
-    if (e.score === tri[0].score && e.score > 0) li.classList.add('premier');
-    if (courant === e.i) li.classList.add('courant');
-    li.innerHTML = `<span class="rang">${rang + 1}</span><span class="pastille" style="width:12px;height:12px;border-radius:50%;background:${COULEURS_EQUIPES[e.i]}"></span><span class="nom">${echapper(e.nom)}</span><span class="pts">${e.score}</span>`;
+  tri.forEach(e => {
+    const li = pilule({
+      nom: e.nom, info: String(e.score), sousInfo: e.score > 1 ? 'points' : 'point',
+      couleur: COULEURS_EQUIPES[e.i], balise: 'li', classe: courant === e.i ? 'courant' : '',
+    });
     ol.appendChild(li);
   });
 }
@@ -417,7 +467,7 @@ function rendreTableau(ol, p, courant = null) {
 function afficherScores() {
   const p = etat.partie;
   if (!p) return afficher('accueil');
-  $('#scores-manche').textContent = p.termine ? 'Partie terminée' : `Manche ${p.manche} sur ${p.manches}`;
+  $('#scores-manche').textContent = p.termine ? 'Partie terminée' : `Manche ${p.manche} / ${p.manches}`;
   rendreTableau($('#tableau-scores'), p, p.termine ? null : p.tour);
   const prochain = $('#scores-prochain');
   if (!p.termine) {
@@ -426,7 +476,7 @@ function afficherScores() {
   } else prochain.hidden = true;
   const memePaquet = p.paquetId && paquetParId(p.paquetId);
   $('[data-action="scores-jouer"]').hidden = p.termine || !memePaquet;
-  $('[data-action="scores-jouer"]').textContent = memePaquet ? `Jouer : ${memePaquet.emoji} ${memePaquet.nom}` : 'Jouer';
+  $('[data-action="scores-jouer"]').textContent = memePaquet ? `Jouer · ${memePaquet.nom}` : 'Jouer';
   $('[data-action="scores-changer"]').hidden = p.termine;
   afficher('scores');
 }
@@ -437,8 +487,15 @@ function afficherVainqueur() {
   const max = tri[0].score;
   const gagnants = tri.filter(e => e.score === max);
   $('#vainqueur-nom').textContent = gagnants.map(g => g.nom).join(' & ');
-  $('.vainqueur-sur').textContent = gagnants.length > 1 ? 'Égalité !' : 'Victoire de';
+  $('.vainqueur-sur').textContent = gagnants.length > 1 ? 'Égalité' : 'Victoire';
   $('#vainqueur-score').textContent = `${pluriel(max, 'point')}`;
+  // Collage : grosse pilule « Bravo » + les couleurs des équipes autour
+  const coins = [['14%', '16%', 32], ['88%', '20%', -38], ['10%', '86%', -20], ['90%', '84%', 24], ['50%', '6%', 8]];
+  const bouts = tri.slice(1, 6).map((e, k) => ({
+    t: e.nom, c: COULEURS_EQUIPES[e.i], x: coins[k][0], y: coins[k][1], r: coins[k][2], h: 64, ts: 24,
+  }));
+  bouts.push({ t: 'Bravo !', c: COULEURS_EQUIPES[tri[0].i], x: '50%', y: '52%', r: -8, h: 120, ts: 50 });
+  collage($('#collage-vainqueur'), bouts);
   rendreTableau($('#vainqueur-tableau'), p);
   afficher('vainqueur');
   sons.victoire();
@@ -455,12 +512,12 @@ function lancerConfettis() {
   canvas.height = innerHeight * dpr;
   ctx.scale(dpr, dpr);
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const couleurs = ['#ffd23f', '#ff4d8d', '#3aa0ff', '#16c86e', '#a855f7', '#ff8c14'];
+  const couleurs = PALETTE;
   const parts = Array.from({ length: 160 }, () => ({
     x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * 0.8,
     vx: (Math.random() - 0.5) * 2.5, vy: 2 + Math.random() * 3.5,
     r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.25,
-    w: 6 + Math.random() * 7, h: 9 + Math.random() * 9,
+    w: 7 + Math.random() * 5, h: 18 + Math.random() * 16,
     c: couleurs[Math.floor(Math.random() * couleurs.length)],
   }));
   const debut = performance.now();
@@ -477,7 +534,15 @@ function lancerConfettis() {
       ctx.translate(q.x, q.y);
       ctx.rotate(q.r);
       ctx.fillStyle = q.c;
-      ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h * Math.abs(Math.cos(q.r * 2)));
+      // Petites pilules (capsules) en guise de confettis
+      const h = Math.max(q.w, q.h * Math.abs(Math.cos(q.r * 2))), w = q.w, rr = w / 2;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2 + rr);
+      ctx.arc(0, -h / 2 + rr, rr, Math.PI, 0);
+      ctx.lineTo(w / 2, h / 2 - rr);
+      ctx.arc(0, h / 2 - rr, rr, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
     if (vivants && ecranCourant === 'vainqueur') animConfettis = requestAnimationFrame(pas);
@@ -512,13 +577,15 @@ function ouvrirReglages() {
   const h = stock.lireHistorique();
   const ul = $('#reg-historique');
   ul.innerHTML = h.length ? '' : '<li class="vide">Aucune partie pour le moment.</li>';
+  let k = 0;
   const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   h.slice(0, 30).forEach(e => {
-    const li = document.createElement('li');
     let date = '';
     try { date = fmt.format(new Date(e.date)); } catch { date = ''; }
-    li.innerHTML = `<div class="h-info"><div class="h-paquet">${echapper(e.emoji || '')} ${echapper(e.paquet)}${e.equipe ? ' · ' + echapper(e.equipe) : ''}</div><div class="h-date">${date}</div></div><div class="h-score">${e.score}</div>`;
-    ul.appendChild(li);
+    ul.appendChild(pilule({
+      nom: e.equipe ? `${e.equipe} · ${e.paquet}` : e.paquet,
+      info: String(e.score), sousInfo: date, couleur: couleurPalette(k++), balise: 'li',
+    }));
   });
   afficher('reglages');
 }
@@ -660,12 +727,12 @@ const editeur = { couleur: COULEURS[0] };
 function ouvrirEditeur(id = null) {
   etat.editeurId = id;
   const p = id ? stock.lirePaquetsPerso().find(x => x.id === id) : null;
-  $('#editeur-titre').textContent = p ? 'Modifier le paquet' : 'Créer un paquet';
   $('#ed-nom').value = p ? p.nom : '';
   $('#ed-emoji').value = p ? p.emoji : '🃏';
   $('#ed-desc').value = p ? p.description : '';
   $('#ed-mots').value = p ? p.mots.join('\n') : '';
   editeur.couleur = p ? p.couleur : COULEURS[Math.floor(Math.random() * COULEURS.length)];
+  $('#editeur-titre').textContent = p ? 'Modifier' : 'Nouveau paquet';
   $('#ed-erreur').hidden = true;
 
   const emojis = $('#ed-emojis');
@@ -697,14 +764,15 @@ function motsSaisis() {
 }
 
 function majApercu() {
-  $('#editeur-apercu').style.setProperty('--c', editeur.couleur);
-  $('#apercu-emoji').textContent = $('#ed-emoji').value.trim() || '🃏';
+  const ap = $('#editeur-apercu');
+  ap.style.setProperty('--c', editeur.couleur);
+  ap.style.setProperty('--ct', couleurTexte(editeur.couleur));
   $('#apercu-nom').textContent = $('#ed-nom').value.trim() || 'Mon paquet';
   $$('#ed-couleurs button').forEach(b => b.classList.toggle('actif', b.dataset.couleur === editeur.couleur));
   const n = motsSaisis().length;
   const c = $('#ed-compteur');
-  c.textContent = `${pluriel(n, 'mot')}${n < MOTS_MIN_PAQUET ? ` (min. ${MOTS_MIN_PAQUET})` : ''}`;
-  c.style.color = n < MOTS_MIN_PAQUET ? '#ff8094' : '';
+  c.textContent = `${pluriel(n, 'mot')}${n < MOTS_MIN_PAQUET ? ` / ${MOTS_MIN_PAQUET}` : ''}`;
+  c.classList.toggle('insuffisant', n < MOTS_MIN_PAQUET);
 }
 
 function enregistrerEditeur(e) {
@@ -914,10 +982,12 @@ function surClic(e) {
     case 'creer-paquet': ouvrirEditeur(); break;
     case 'jouer': jouer(); break;
     case 'pause-jeu': etat.manche && etat.manche.pause(); break;
+    case 'retourner-ecran': if (etat.manche) { etat.manche.retournerEcran(); toast('Écran retourné'); } break;
+    case 'test-retourner': flux.retournerConvention(); if (test.detecteur) test.detecteur.neutre = -test.detecteur.neutre; toast('Sens inversé'); break;
     case 'reprendre': etat.manche && etat.manche.reprendre(); break;
     case 'abandonner': etat.manche && etat.manche.abandonner(); break;
     case 'rejouer': jouer(); break;
-    case 'joueur-suivant': afficher('relais'); break;
+    case 'joueur-suivant': collage($('#collage-relais'), COLLAGE_RELAIS); afficher('relais'); break;
     case 'changer-paquet': rendreAccueil(); afficher('accueil'); break;
     case 'voir-video': voirVideo(); break;
     case 'retour-recap': $('#lecteur-video').pause(); afficher('recap'); break;
@@ -1028,7 +1098,10 @@ function initialiser() {
   rendreAccueil();
 
   // iOS 13+ : écran d'autorisation des capteurs au premier lancement
-  if (permissionNecessaire() && !stock.lireCapteursAutorises()) afficher('autorisation');
+  if (permissionNecessaire() && !stock.lireCapteursAutorises()) {
+    collage($('#collage-autorisation'), COLLAGE_ACCUEIL);
+    afficher('autorisation');
+  }
   else afficher('accueil');
 
   verifierLienPartage();

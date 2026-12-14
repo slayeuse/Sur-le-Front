@@ -45,7 +45,7 @@ export function ajusterTexte(el, boite, max = 400, min = 22) {
   const largeur = boite.clientWidth;
   const hauteur = boite.clientHeight;
   if (!largeur || !hauteur) return;
-  let bas = min, haut = Math.min(max, hauteur * 0.55);
+  let bas = min, haut = Math.min(max, hauteur * 0.78);
   el.style.fontSize = haut + 'px';
   const tient = taille => {
     el.style.fontSize = taille + 'px';
@@ -58,6 +58,16 @@ export function ajusterTexte(el, boite, max = 400, min = 22) {
     if (tient(milieu)) bas = milieu; else haut = milieu;
   }
   el.style.fontSize = Math.floor(bas) + 'px';
+}
+
+// Noir ou blanc selon la clarté de la couleur de fond
+export function couleurTexte(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#000';
+  const n = parseInt(m[1], 16);
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.18 ? '#000' : '#fff';
 }
 
 const reduireMouvements = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -115,6 +125,9 @@ export class Manche {
     window.addEventListener('resize', this._redim);
     document.addEventListener('visibilitychange', this._visibilite);
     this.ecran.classList.toggle('sans-tactile', !this.tactile);
+    // Couleur du paquet pour l'écran du mot (texte noir ou blanc selon la clarté)
+    this.el.pivot.style.setProperty('--c', this.paquet.couleur);
+    this.el.pivot.style.setProperty('--ct', couleurTexte(this.paquet.couleur));
     this.appliquerRotation(0, true);
     this.preparation();
   }
@@ -124,7 +137,7 @@ export class Manche {
     this.etatVisuel('prep');
     this.el.chrono.textContent = this.duree;
     this.el.chrono.classList.remove('urgent');
-    this.afficherMot('Sur le front !', '📱 Téléphone en paysage, écran vers les autres.\nLe jeu démarre tout seul — ou touchez l\'écran.');
+    this.afficherMot('Sur le front !', 'En paysage, écran vers les autres.\nÇa démarre tout seul. Ou touche l\'écran.');
   }
 
   decompte() {
@@ -207,7 +220,7 @@ export class Manche {
     this.phase = 'retour';
     type === 'trouve' ? sons.trouve() : sons.passe();
     this.etatVisuel(type);
-    this.afficherMot(type === 'trouve' ? 'TROUVÉ !' : 'PASSE', '');
+    this.afficherMot(type === 'trouve' ? 'Trouvé !' : 'Passe', '');
     if (this.enregistreur) this.enregistreur.bandeau(type);
     const debut = performance.now();
     if (source !== 'capteur' || !this.detecteur.actif) {
@@ -317,6 +330,13 @@ export class Manche {
     }
   }
 
+  // « Texte à l'envers ? » : inverse le sens des capteurs (rotation + haut/bas)
+  retournerEcran() {
+    flux.retournerConvention();
+    this.detecteur.neutre = -this.detecteur.neutre;
+    this.appliquerRotation(this.rotation ? -this.rotation : 0, true);
+  }
+
   abandonner() {
     this.nettoyer();
     this.onAbandon && this.onAbandon();
@@ -332,8 +352,8 @@ export class Manche {
     this.el.chrono.textContent = '0';
     sons.fin();
     this.etatVisuel('fin');
-    this.afficherMot('TEMPS ÉCOULÉ !', '');
-    this.enreg({ mot: 'TEMPS ÉCOULÉ !', restant: 0 });
+    this.afficherMot('Temps écoulé !', '');
+    this.enreg({ mot: 'Temps écoulé !', restant: 0 });
     const promesseVideo = new Promise(resolve => {
       setTimeout(() => {
         if (this.enregistreur && this.videoActive) this.enregistreur.arreter().then(resolve);

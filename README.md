@@ -1,4 +1,4 @@
-# Sur le Front — version de test
+# Sur le Front — version de test (v0.2)
 
 Jeu de devinettes « mot sur le front » en PWA, pour iPhone (Safari puis écran d'accueil).
 HTML/CSS/JS vanilla, aucun backend, aucune dépendance, aucune étape de build.
@@ -116,6 +116,13 @@ pour l'avoir dans l'app installée, exporter le paquet en `.json` (Fichiers) pui
 - [ ] Le paquet « Mélange » apparaît dès qu'il y a 2 paquets.
 - [ ] Mode équipes complet jusqu'à l'écran du vainqueur ; un rechargement en cours de partie conserve les scores.
 - [ ] Récap : toucher un mot inverse son statut et met à jour le score.
+
+## Sens des capteurs sur iPhone
+
+Safari sur iPhone renvoie l'accéléromètre avec les 3 axes inversés par rapport à la norme (et à Android).
+L'app part de ce sens sur iPhone, puis le confirme toute seule dès que le téléphone est tenu debout en portrait.
+Si le texte apparaît quand même à l'envers : bouton pause › « Texte à l'envers ? Retourner »
+(le choix est mémorisé), ou Réglages › Tester les gestes.
 
 ## Limites connues d'iOS
 
