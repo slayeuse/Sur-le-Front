@@ -188,17 +188,31 @@ export class Enregistreur {
       c.fillStyle = '#000';
       c.fillText(String(this.etat.decompte), LARGEUR / 2, HAUTEUR / 2 + 8);
     } else if (this.etat.mot) {
+      const maxL = LARGEUR - 340;
+      let lignes = [this.etat.mot];
       let taille = 78;
       c.font = police(taille);
-      while (c.measureText(this.etat.mot).width > LARGEUR - 340 && taille > 28) {
-        taille -= 4;
+      // Trop long : coupe en 2 lignes à l'espace le plus proche du milieu
+      if (c.measureText(this.etat.mot).width > maxL * 1.4 && this.etat.mot.includes(' ')) {
+        const mots = this.etat.mot.split(' ');
+        let meilleur = 1, ecart = Infinity;
+        for (let i = 1; i < mots.length; i++) {
+          const d = Math.abs(mots.slice(0, i).join(' ').length - mots.slice(i).join(' ').length);
+          if (d < ecart) { ecart = d; meilleur = i; }
+        }
+        lignes = [mots.slice(0, meilleur).join(' '), mots.slice(meilleur).join(' ')];
+      }
+      const plusLarge = () => Math.max(...lignes.map(l => c.measureText(l).width));
+      while (plusLarge() > maxL && taille > 24) {
+        taille -= 2;
         c.font = police(taille);
       }
-      const w = c.measureText(this.etat.mot).width + 80;
-      const h = taille * 1.5;
+      const w = plusLarge() + 80;
+      const hl = taille * 1.15;
+      const h = hl * lignes.length + taille * 0.45;
       pilule(LARGEUR / 2 - w / 2, 28, w, h, '#fff');
       c.fillStyle = '#000';
-      c.fillText(this.etat.mot, LARGEUR / 2, 28 + h / 2 + 3);
+      lignes.forEach((l, i) => c.fillText(l, LARGEUR / 2, 28 + taille * 0.225 + hl * (i + 0.5) + 3));
     }
 
     // --- Chrono ---

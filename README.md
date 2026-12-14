@@ -1,10 +1,14 @@
-# Sur le Front — version de test (v0.2)
+# Sur le Front
 
 Jeu de devinettes « mot sur le front » en PWA, pour iPhone (Safari puis écran d'accueil).
 HTML/CSS/JS vanilla, aucun backend, aucune dépendance, aucune étape de build.
 
-Cette version contient **un seul paquet** (« Paquet test », 25 mots). Toutes les fonctionnalités
-sont codées : capteurs, sons, vidéo, modes libre et équipes, réglages, paquets perso, partage, hors ligne.
+10 paquets intégrés (Nourriture, Personnalités connues, Personnalités françaises, Films cultes,
+Dessins animés, Mèmes, Vibes 90s/00s, Chanteurs internationaux, Pays et villes, Jeux vidéo),
+plus le paquet « Mélange » qui pioche dans tous les paquets, y compris les paquets perso.
+
+Les mots sont remélangés avant chaque manche, et aucun mot ne revient tant que le paquet
+n'a pas été entièrement joué (pendant la même session).
 
 ## Arborescence
 

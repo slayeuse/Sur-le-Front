@@ -5,10 +5,21 @@ import { sons } from './audio.js';
 import { lireVus, ecrireVus } from './stockage.js';
 
 // ---------- Pioche : pas deux fois le même mot avant épuisement du paquet ----------
+// Nombre aléatoire dans [0, n) : crypto si disponible (meilleur hasard), sinon Math.random
+function hasard(n) {
+  try {
+    const t = new Uint32Array(1);
+    crypto.getRandomValues(t);
+    return t[0] % n;
+  } catch {
+    return Math.floor(Math.random() * n);
+  }
+}
+
 export function melanger(tab) {
   const a = [...tab];
   for (let i = a.length - 1; i > 0; i--) {       // Fisher-Yates
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = hasard(i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
@@ -22,6 +33,12 @@ export class Pioche {
     this.vus = new Set(lireVus(this.id).filter(m => ensemble.has(m)));
     this.file = melanger(this.mots.filter(m => !this.vus.has(m)));
     this.dernier = null;
+  }
+
+  // Appelé avant chaque manche : les mots pas encore vus sont remélangés,
+  // pour que deux parties ne commencent jamais pareil.
+  remelanger() {
+    this.file = melanger(this.file);
   }
 
   suivant() {
@@ -42,6 +59,9 @@ export class Pioche {
 
 // ---------- Ajustement automatique de la taille du mot (2 lignes max) ----------
 export function ajusterTexte(el, boite, max = 400, min = 22) {
+  // 2 lignes max pour un mot ; jusqu'à 4 pour une longue réplique
+  const n = (el.textContent || '').length;
+  const maxLignes = n > 45 ? 4 : n > 24 ? 3 : 2;
   const largeur = boite.clientWidth;
   const hauteur = boite.clientHeight;
   if (!largeur || !hauteur) return;
@@ -50,7 +70,7 @@ export function ajusterTexte(el, boite, max = 400, min = 22) {
   const tient = taille => {
     el.style.fontSize = taille + 'px';
     const lignes = Math.round(el.offsetHeight / (taille * 1.05));
-    return el.scrollWidth <= largeur + 1 && lignes <= 2 && el.offsetHeight <= hauteur;
+    return el.scrollWidth <= largeur + 1 && lignes <= maxLignes && el.offsetHeight <= hauteur;
   };
   if (tient(haut)) return;
   for (let i = 0; i < 14; i++) {

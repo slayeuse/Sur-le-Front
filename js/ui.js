@@ -147,10 +147,12 @@ function paquetParId(id) {
 function piochePour(paquet) {
   // On recrée la pioche si le paquet a changé (modification d'un paquet perso)
   const cle = paquet.id;
-  const existante = etat.pioches.get(cle);
-  if (existante && existante.mots.length === paquet.mots.length) return existante;
-  const p = new Pioche(paquet);
-  etat.pioches.set(cle, p);
+  let p = etat.pioches.get(cle);
+  if (!p || p.mots.length !== paquet.mots.length) {
+    p = new Pioche(paquet);
+    etat.pioches.set(cle, p);
+  }
+  p.remelanger(); // nouveau mélange à chaque manche
   return p;
 }
 
