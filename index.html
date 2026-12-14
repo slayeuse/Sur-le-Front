@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- iOS : viewport-fit=cover pour utiliser tout l'écran (encoche gérée par env(safe-area-inset-*)),
+       user-scalable=no pour éviter le zoom au double-tap -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- iOS : mode plein écran quand l'app est lancée depuis l'écran d'accueil -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sur le Front">
+  <meta name="theme-color" content="#15121f">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Jeu de devinettes : le mot est sur ton front, tes amis te le font deviner.">
+  <title>Sur le Front</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/ui.js"></script>
+</head>
+<body>
+  <noscript>Ce jeu a besoin de JavaScript.</noscript>
+
+  <!-- ===================== ACCUEIL ===================== -->
+  <section class="ecran" id="ecran-accueil">
+    <header class="barre">
+      <h1 class="logo"><span class="logo-pastille" aria-hidden="true">?</span><span data-nom-app>Sur le Front</span></h1>
+      <button class="btn-icone" data-action="reglages" aria-label="Réglages">⚙️</button>
+    </header>
+
+    <div class="modes" role="tablist" aria-label="Mode de partie">
+      <button class="mode" role="tab" data-mode="libre">🎲 Mode libre</button>
+      <button class="mode" role="tab" data-mode="equipes">👥 Équipes</button>
+    </div>
+
+    <div class="bandeau-equipes" id="bandeau-equipes" hidden></div>
+
+    <div class="grille" id="grille-paquets"></div>
+    <p class="pied" id="pied-accueil"></p>
+  </section>
+
+  <!-- ===================== AUTORISATION CAPTEURS (iOS) ===================== -->
+  <section class="ecran ecran-centre" id="ecran-autorisation" hidden>
+    <div class="illustration" aria-hidden="true">
+      <span class="tel-anime">📱</span>
+    </div>
+    <h2>Autoriser les capteurs</h2>
+    <p class="texte">Le jeu détecte l'inclinaison du téléphone :<br>
+      <strong class="vert">écran vers le sol = trouvé</strong>,<br>
+      <strong class="orange">écran vers le plafond = passer</strong>.</p>
+    <p class="texte petit">iPhone demande votre accord pour accéder à « Mouvement et orientation ».</p>
+    <button class="btn principal" data-action="autoriser">Autoriser les capteurs</button>
+    <p class="message-erreur" id="erreur-capteurs" hidden></p>
+    <button class="btn lien" data-action="sans-capteurs">Continuer sans capteurs</button>
+  </section>
+
+  <!-- ===================== FICHE PAQUET ===================== -->
+  <section class="ecran" id="ecran-paquet" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="accueil" aria-label="Retour">‹</button>
+      <span class="titre-barre">Paquet</span>
+      <span class="espace"></span>
+    </header>
+    <div class="fiche">
+      <div class="fiche-carte" id="fiche-carte">
+        <span class="fiche-emoji" id="fiche-emoji"></span>
+        <h2 id="fiche-nom"></h2>
+        <p class="fiche-nb" id="fiche-nb"></p>
+      </div>
+      <p class="fiche-desc" id="fiche-desc"></p>
+      <p class="tour-equipe" id="fiche-tour" hidden></p>
+
+      <div class="champ">
+        <span class="etiquette">Durée de la manche</span>
+        <div class="segments" id="fiche-durees"></div>
+      </div>
+
+      <label class="interrupteur">
+        <span>🎥 Filmer les amis (caméra avant)</span>
+        <input type="checkbox" id="fiche-video">
+        <span class="curseur" aria-hidden="true"></span>
+      </label>
+      <p class="note" id="fiche-note-video" hidden>La vidéo n'est pas disponible sur cet appareil.</p>
+
+      <button class="btn principal jouer" data-action="jouer">Jouer</button>
+
+      <div class="actions-perso" id="actions-perso" hidden>
+        <button class="btn secondaire" data-action="modifier-paquet">✏️ Modifier</button>
+        <button class="btn secondaire" data-action="partager-paquet">🔗 Partager le lien</button>
+        <button class="btn secondaire" data-action="exporter-paquet">💾 Exporter (.json)</button>
+        <button class="btn danger" data-action="supprimer-paquet">🗑️ Supprimer</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== RELAIS (joueur suivant) ===================== -->
+  <section class="ecran ecran-centre" id="ecran-relais" hidden>
+    <div class="illustration" aria-hidden="true">🔄</div>
+    <h2 id="relais-titre">Au joueur suivant !</h2>
+    <p class="texte" id="relais-texte">Passez le téléphone. Quand vous êtes prêt, touchez « Jouer » puis placez-le sur votre front.</p>
+    <button class="btn principal jouer" data-action="jouer">Jouer</button>
+    <button class="btn lien" data-action="accueil">Retour à l'accueil</button>
+  </section>
+
+  <!-- ===================== JEU ===================== -->
+  <section class="ecran" id="ecran-jeu" hidden>
+    <!-- Le « pivot » est tourné de ±90° en CSS si la page reste en portrait
+         (verrouillage de rotation iOS) alors que le téléphone est en paysage. -->
+    <div class="pivot" data-etat="prep">
+      <div class="zone-tactile gauche" data-geste="passe"><span>‹ Passer</span></div>
+      <div class="zone-tactile droite" data-geste="trouve"><span>Trouvé ›</span></div>
+      <button class="btn-pause" data-action="pause-jeu" aria-label="Pause">❚❚</button>
+      <div class="chrono" aria-live="off">60</div>
+      <div class="jeu-centre">
+        <div class="mot-boite"><div class="mot"></div></div>
+        <p class="sous-texte" hidden></p>
+      </div>
+      <div class="pause" hidden>
+        <div class="pause-carte">
+          <h2>Pause</h2>
+          <button class="btn principal" data-action="reprendre">Reprendre</button>
+          <button class="btn secondaire" data-action="abandonner">Abandonner la manche</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== RÉCAP ===================== -->
+  <section class="ecran" id="ecran-recap" hidden>
+    <div class="recap-tete">
+      <p class="recap-sur" id="recap-sur"></p>
+      <div class="score"><span class="score-valeur" id="recap-score">0</span><span class="score-label" id="recap-label">mots trouvés</span></div>
+    </div>
+    <p class="aide">Touchez un mot pour corriger une erreur de détection.</p>
+    <ol class="liste-mots" id="recap-mots"></ol>
+    <p class="recap-video" id="recap-video" hidden></p>
+    <div class="actions">
+      <button class="btn principal" data-action="voir-video" hidden>🎬 Voir la vidéo</button>
+      <button class="btn principal" data-action="equipe-suivante" hidden>➡️ Équipe suivante</button>
+      <button class="btn secondaire" data-action="rejouer">🔁 Rejouer ce paquet</button>
+      <button class="btn secondaire" data-action="joueur-suivant">👤 Joueur suivant</button>
+      <button class="btn secondaire" data-action="changer-paquet">🗂️ Changer de paquet</button>
+    </div>
+  </section>
+
+  <!-- ===================== VIDÉO ===================== -->
+  <section class="ecran" id="ecran-video" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="retour-recap" aria-label="Retour">‹</button>
+      <span class="titre-barre">Vidéo de la manche</span>
+      <span class="espace"></span>
+    </header>
+    <div class="video-cadre"><video id="lecteur-video" controls playsinline></video></div>
+    <div class="actions">
+      <button class="btn principal" data-action="partager-video">📲 Enregistrer / Partager</button>
+      <button class="btn secondaire" data-action="telecharger-video">⬇️ Télécharger</button>
+      <p class="note">Sur iPhone : « Enregistrer / Partager » puis « Enregistrer la vidéo » pour l'ajouter à Photos.</p>
+    </div>
+  </section>
+
+  <!-- ===================== RÉGLAGES ===================== -->
+  <section class="ecran" id="ecran-reglages" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="accueil" aria-label="Retour">‹</button>
+      <span class="titre-barre">Réglages</span>
+      <span class="espace"></span>
+    </header>
+    <div class="reglages">
+      <h3>Partie</h3>
+      <div class="champ">
+        <span class="etiquette">Durée d'une manche</span>
+        <div class="segments" id="reg-durees"></div>
+      </div>
+      <label class="interrupteur"><span>🔊 Son</span><input type="checkbox" id="reg-son"><span class="curseur"></span></label>
+      <label class="interrupteur"><span>🎥 Vidéo activée par défaut</span><input type="checkbox" id="reg-video"><span class="curseur"></span></label>
+
+      <h3>Gestes</h3>
+      <label class="interrupteur"><span>↕️ Inverser haut/bas</span><input type="checkbox" id="reg-inverser"><span class="curseur"></span></label>
+      <div class="champ">
+        <span class="etiquette">Sensibilité : déclenchement à <strong id="reg-seuil-val">35°</strong></span>
+        <input type="range" id="reg-seuil" min="20" max="60" step="1">
+        <div class="bornes"><span>Très sensible</span><span>Peu sensible</span></div>
+      </div>
+      <label class="interrupteur"><span>👆 Contrôles tactiles de secours<br><small>moitié droite = trouvé, gauche = passer</small></span><input type="checkbox" id="reg-tactile"><span class="curseur"></span></label>
+      <button class="btn secondaire" data-action="tester-gestes">🧭 Tester les gestes</button>
+
+      <h3>Historique</h3>
+      <ul class="historique" id="reg-historique"></ul>
+
+      <h3>Données</h3>
+      <button class="btn secondaire" data-action="importer-paquet">📥 Importer un paquet (.json)</button>
+      <button class="btn danger" data-action="effacer">🗑️ Effacer toutes les données</button>
+      <p class="note" id="reg-version"></p>
+    </div>
+  </section>
+
+  <!-- ===================== TEST DES GESTES ===================== -->
+  <section class="ecran" id="ecran-test" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="quitter-test" aria-label="Retour">‹</button>
+      <span class="titre-barre">Tester les gestes</span>
+      <span class="espace"></span>
+    </header>
+    <div class="test">
+      <p class="texte petit">Tenez le téléphone en paysage contre le front, puis inclinez-le.</p>
+      <div class="test-jauge">
+        <div class="jauge">
+          <div class="jauge-zone haut"><span>PASSE</span></div>
+          <div class="jauge-zone bas"><span>TROUVÉ</span></div>
+          <div class="jauge-neutre"></div>
+          <div class="jauge-curseur" id="test-curseur"></div>
+        </div>
+        <div class="test-valeurs">
+          <div class="test-angle" id="test-angle">—</div>
+          <div class="test-etat" id="test-etat">En attente des capteurs…</div>
+          <div class="test-compteurs"><span class="vert">Trouvé : <b id="test-nb-trouve">0</b></span> · <span class="orange">Passe : <b id="test-nb-passe">0</b></span></div>
+        </div>
+      </div>
+      <p class="test-brut" id="test-brut"></p>
+      <button class="btn principal" data-action="test-demarrer">Démarrer le test</button>
+      <button class="btn secondaire" data-action="test-neutre">🎯 Définir la position neutre ici</button>
+      <label class="interrupteur"><span>↕️ Inverser haut/bas</span><input type="checkbox" id="test-inverser"><span class="curseur"></span></label>
+      <button class="btn secondaire" data-action="test-auto">🪄 Détecter le sens automatiquement</button>
+      <p class="note">Détection automatique : posez le téléphone à plat sur une table, écran vers le plafond, pendant 2 secondes.</p>
+    </div>
+  </section>
+
+  <!-- ===================== ÉDITEUR DE PAQUET ===================== -->
+  <section class="ecran" id="ecran-editeur" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="annuler-editeur" aria-label="Annuler">‹</button>
+      <span class="titre-barre" id="editeur-titre">Créer un paquet</span>
+      <span class="espace"></span>
+    </header>
+    <form class="editeur" id="form-editeur" novalidate>
+      <div class="editeur-apercu" id="editeur-apercu"><span id="apercu-emoji">🃏</span><span id="apercu-nom">Mon paquet</span></div>
+      <label class="champ"><span class="etiquette">Nom</span><input type="text" id="ed-nom" maxlength="40" placeholder="Ex. : Dessins animés" autocomplete="off"></label>
+      <div class="champ">
+        <span class="etiquette">Emoji</span>
+        <div class="emoji-ligne"><input type="text" id="ed-emoji" maxlength="8" class="emoji-saisie" autocomplete="off"><div class="emoji-choix" id="ed-emojis"></div></div>
+      </div>
+      <div class="champ">
+        <span class="etiquette">Couleur</span>
+        <div class="couleurs" id="ed-couleurs"></div>
+      </div>
+      <label class="champ"><span class="etiquette">Description (facultatif)</span><input type="text" id="ed-desc" maxlength="200" placeholder="Une phrase pour présenter le paquet" autocomplete="off"></label>
+      <label class="champ"><span class="etiquette">Mots — un par ligne <span class="compteur" id="ed-compteur">0 mot</span></span>
+        <textarea id="ed-mots" rows="10" placeholder="Un mot par ligne (10 minimum)" autocapitalize="sentences"></textarea></label>
+      <p class="message-erreur" id="ed-erreur" hidden></p>
+      <button class="btn principal" type="submit">Enregistrer le paquet</button>
+      <button class="btn lien" type="button" data-action="importer-paquet">📥 ou importer un fichier .json</button>
+    </form>
+  </section>
+
+  <!-- ===================== ÉQUIPES : CONFIGURATION ===================== -->
+  <section class="ecran" id="ecran-equipes" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="annuler-equipes" aria-label="Retour">‹</button>
+      <span class="titre-barre">Mode équipes</span>
+      <span class="espace"></span>
+    </header>
+    <div class="equipes-config">
+      <div class="champ">
+        <span class="etiquette">Nombre d'équipes</span>
+        <div class="segments" id="eq-nombre"></div>
+      </div>
+      <div class="noms-equipes" id="eq-noms"></div>
+      <div class="champ">
+        <span class="etiquette">Nombre de manches <small>(chaque équipe joue une fois par manche)</small></span>
+        <div class="stepper"><button type="button" class="btn-rond" data-action="eq-moins">−</button><span id="eq-manches">3</span><button type="button" class="btn-rond" data-action="eq-plus">+</button></div>
+      </div>
+      <button class="btn principal" data-action="eq-commencer">Commencer</button>
+    </div>
+  </section>
+
+  <!-- ===================== ÉQUIPES : SCORES ===================== -->
+  <section class="ecran" id="ecran-scores" hidden>
+    <header class="barre">
+      <button class="btn-icone" data-action="accueil" aria-label="Accueil">‹</button>
+      <span class="titre-barre">Tableau des scores</span>
+      <span class="espace"></span>
+    </header>
+    <div class="scores">
+      <p class="scores-manche" id="scores-manche"></p>
+      <ol class="tableau-scores" id="tableau-scores"></ol>
+      <div class="prochain" id="scores-prochain"></div>
+      <div class="actions">
+        <button class="btn principal" data-action="scores-jouer">Jouer avec le même paquet</button>
+        <button class="btn secondaire" data-action="scores-changer">🗂️ Choisir un autre paquet</button>
+        <button class="btn lien" data-action="arreter-equipes">Arrêter la partie</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ÉQUIPES : VAINQUEUR ===================== -->
+  <section class="ecran ecran-centre" id="ecran-vainqueur" hidden>
+    <canvas class="confettis" id="confettis" aria-hidden="true"></canvas>
+    <div class="trophee" aria-hidden="true">🏆</div>
+    <p class="vainqueur-sur">Victoire de</p>
+    <h2 class="vainqueur-nom" id="vainqueur-nom"></h2>
+    <p class="texte" id="vainqueur-score"></p>
+    <ol class="tableau-scores" id="vainqueur-tableau"></ol>
+    <button class="btn principal" data-action="eq-rejouer">Nouvelle partie</button>
+    <button class="btn lien" data-action="fin-equipes">Retour à l'accueil</button>
+  </section>
+
+  <!-- ===================== MODALE / TOAST ===================== -->
+  <div class="modale" id="modale" hidden>
+    <div class="modale-carte" role="dialog" aria-modal="true" aria-labelledby="modale-titre">
+      <h2 id="modale-titre"></h2>
+      <p id="modale-texte"></p>
+      <div class="modale-actions" id="modale-actions"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="fichier-import" accept=".json,application/json" hidden>
+</body>
+</html>

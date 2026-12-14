@@ -1,0 +1,379 @@
+// Moteur d'une manche : préparation, compte à rebours + calibration, mots, gestes, chrono, fin.
+
+import { flux, DetecteurGestes, rotationPourGravite } from './capteurs.js';
+import { sons } from './audio.js';
+import { lireVus, ecrireVus } from './stockage.js';
+
+// ---------- Pioche : pas deux fois le même mot avant épuisement du paquet ----------
+export function melanger(tab) {
+  const a = [...tab];
+  for (let i = a.length - 1; i > 0; i--) {       // Fisher-Yates
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export class Pioche {
+  constructor(paquet) {
+    this.id = paquet.id;
+    this.mots = [...paquet.mots];
+    const ensemble = new Set(this.mots);
+    this.vus = new Set(lireVus(this.id).filter(m => ensemble.has(m)));
+    this.file = melanger(this.mots.filter(m => !this.vus.has(m)));
+    this.dernier = null;
+  }
+
+  suivant() {
+    if (!this.file.length) {
+      // Paquet épuisé : on remélange tout (en évitant de répéter le dernier mot)
+      this.vus.clear();
+      this.file = melanger(this.mots);
+      const n = this.file.length;
+      if (n > 1 && this.file[n - 1] === this.dernier) [this.file[0], this.file[n - 1]] = [this.file[n - 1], this.file[0]];
+    }
+    const mot = this.file.pop();
+    this.vus.add(mot);
+    ecrireVus(this.id, [...this.vus]);
+    this.dernier = mot;
+    return mot;
+  }
+}
+
+// ---------- Ajustement automatique de la taille du mot (2 lignes max) ----------
+export function ajusterTexte(el, boite, max = 400, min = 22) {
+  const largeur = boite.clientWidth;
+  const hauteur = boite.clientHeight;
+  if (!largeur || !hauteur) return;
+  let bas = min, haut = Math.min(max, hauteur * 0.55);
+  el.style.fontSize = haut + 'px';
+  const tient = taille => {
+    el.style.fontSize = taille + 'px';
+    const lignes = Math.round(el.offsetHeight / (taille * 1.05));
+    return el.scrollWidth <= largeur + 1 && lignes <= 2 && el.offsetHeight <= hauteur;
+  };
+  if (tient(haut)) return;
+  for (let i = 0; i < 14; i++) {
+    const milieu = (bas + haut) / 2;
+    if (tient(milieu)) bas = milieu; else haut = milieu;
+  }
+  el.style.fontSize = Math.floor(bas) + 'px';
+}
+
+const reduireMouvements = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- Une manche ----------
+export class Manche {
+  /**
+   * @param {object} o
+   * @param {object} o.paquet       paquet joué
+   * @param {Pioche} o.pioche
+   * @param {number} o.duree        secondes
+   * @param {object} o.reglages     { inverser, seuil, tactile }
+   * @param {Enregistreur|null} o.enregistreur
+   * @param {HTMLElement} o.ecran   section #ecran-jeu
+   * @param {function} o.onFin      appelé avec le résultat
+   * @param {function} o.onAbandon
+   */
+  constructor(o) {
+    Object.assign(this, o);
+    this.el = {
+      pivot: this.ecran.querySelector('.pivot'),
+      mot: this.ecran.querySelector('.mot'),
+      centre: this.ecran.querySelector('.mot-boite'),
+      sous: this.ecran.querySelector('.sous-texte'),
+      chrono: this.ecran.querySelector('.chrono'),
+      aide: this.ecran.querySelector('.aide-tactile'),
+      pause: this.ecran.querySelector('.pause'),
+    };
+    this.phase = 'arret';
+    this.resultats = [];
+    this.motCourant = null;
+    this.rotation = 0;
+    this.tactile = !!this.reglages.tactile;
+    this.restantMs = this.duree * 1000;
+    this.dernierTic = null;
+    this.timers = [];
+    this.detecteur = new DetecteurGestes({
+      seuil: this.reglages.seuil,
+      onGeste: type => this.geste(type, 'capteur'),
+      onNeutre: () => this.surNeutre(),
+    });
+    this._clavier = this._clavier.bind(this);
+    this._toucher = this._toucher.bind(this);
+    this._redim = () => this.appliquerRotation(this.rotation, true);
+    this._visibilite = () => { if (document.hidden) this.pause(); };
+    this._stabilite = 0;
+  }
+
+  // ---- Démarrage ----
+  lancer() {
+    flux.inverser = !!this.reglages.inverser;
+    this.desabonner = flux.abonner(ech => this._surCapteur(ech));
+    document.addEventListener('keydown', this._clavier);
+    this.ecran.addEventListener('pointerdown', this._toucher);
+    window.addEventListener('resize', this._redim);
+    document.addEventListener('visibilitychange', this._visibilite);
+    this.ecran.classList.toggle('sans-tactile', !this.tactile);
+    this.appliquerRotation(0, true);
+    this.preparation();
+  }
+
+  preparation() {
+    this.phase = 'prep';
+    this.etatVisuel('prep');
+    this.el.chrono.textContent = this.duree;
+    this.el.chrono.classList.remove('urgent');
+    this.afficherMot('Sur le front !', '📱 Téléphone en paysage, écran vers les autres.\nLe jeu démarre tout seul — ou touchez l\'écran.');
+  }
+
+  decompte() {
+    if (this.phase !== 'prep') return;
+    this.phase = 'decompte';
+    this.etatVisuel('decompte');
+    this.detecteur.debutCalibration();
+    if (this.enregistreur && this.videoActive === undefined) {
+      this.videoActive = this.enregistreur.demarrer();
+      if (!this.videoActive) this.enregistreur.liberer();
+    }
+    let n = 3;
+    const etape = () => {
+      if (this.phase !== 'decompte') return;
+      if (n > 0) {
+        this.afficherMot(String(n), '');
+        this.el.mot.classList.remove('pop'); void this.el.mot.offsetWidth; this.el.mot.classList.add('pop');
+        this.enreg({ decompte: n, mot: '' });
+        sons.bip();
+        n--;
+        this.timers.push(setTimeout(etape, 1000));
+      } else {
+        this.demarrerChrono();
+      }
+    };
+    etape();
+  }
+
+  demarrerChrono() {
+    this.detecteur.finCalibration();
+    // Sans données de capteur (ordinateur, refus) : contrôles tactiles forcés
+    this.capteursOK = flux.recoitDesDonnees(1200);
+    this.detecteur.actif = this.capteursOK;
+    if (!this.capteursOK && !this.tactile) {
+      this.tactile = true;
+      this.ecran.classList.remove('sans-tactile');
+    }
+    sons.go();
+    this.enreg({ decompte: null });
+    this.phase = 'jeu';
+    this.tDernier = performance.now();
+    this.motSuivant();
+    this.boucle = requestAnimationFrame(t => this._tic(t));
+  }
+
+  // ---- Boucle du chrono ----
+  _tic(t) {
+    if (this.phase === 'fin' || this.phase === 'arret') return;
+    if (this.phase !== 'pause') {
+      this.restantMs -= t - this.tDernier;
+      const s = Math.max(0, Math.ceil(this.restantMs / 1000));
+      if (this.el.chrono.textContent !== String(s)) {
+        this.el.chrono.textContent = s;
+        this.el.chrono.classList.toggle('urgent', s <= 5);
+        if (s <= 5 && s > 0 && this.dernierTic !== s) { this.dernierTic = s; sons.tic(); }
+      }
+      this.enreg({ restant: this.restantMs / 1000 });
+      if (this.restantMs <= 0) return this.terminer();
+    }
+    this.tDernier = t;
+    this.boucle = requestAnimationFrame(tt => this._tic(tt));
+  }
+
+  // ---- Mots ----
+  motSuivant() {
+    this.motCourant = this.pioche.suivant();
+    this.etatVisuel('mot');
+    this.afficherMot(this.motCourant, '');
+    if (!reduireMouvements()) {
+      this.el.mot.classList.remove('pop'); void this.el.mot.offsetWidth; this.el.mot.classList.add('pop');
+    }
+    this.enreg({ mot: this.motCourant });
+    this.phase = 'jeu';
+  }
+
+  geste(type, source) {
+    if (this.phase !== 'jeu' || !this.motCourant) return;
+    this.resultats.push({ mot: this.motCourant, statut: type });
+    this.motCourant = null;
+    this.phase = 'retour';
+    type === 'trouve' ? sons.trouve() : sons.passe();
+    this.etatVisuel(type);
+    this.afficherMot(type === 'trouve' ? 'TROUVÉ !' : 'PASSE', '');
+    if (this.enregistreur) this.enregistreur.bandeau(type);
+    const debut = performance.now();
+    if (source !== 'capteur' || !this.detecteur.actif) {
+      // Geste tactile/clavier : pas besoin de revenir au neutre
+      this.detecteur.attendreNeutre();
+      this.timers.push(setTimeout(() => {
+        if (this.phase !== 'retour') return;
+        this.detecteur.armer();
+        this.motSuivant();
+      }, 650));
+    }
+    this._debutRetour = debut;
+  }
+
+  // Appelé par le détecteur quand le téléphone revient en position neutre
+  surNeutre() {
+    if (this.phase !== 'retour') return;
+    const attente = Math.max(0, 350 - (performance.now() - this._debutRetour));
+    this.timers.push(setTimeout(() => { if (this.phase === 'retour') this.motSuivant(); }, attente));
+  }
+
+  // ---- Capteurs ----
+  _surCapteur(ech) {
+    if (this.phase === 'decompte') this.detecteur.ajouterCalibration(ech.pitch);
+    if (this.phase === 'jeu' || this.phase === 'retour') this.detecteur.traiter(ech.pitch, ech.t);
+
+    // Orientation : on ne réévalue que quand le téléphone est à peu près vertical
+    const rel = ech.pitch - (this.phase === 'jeu' || this.phase === 'retour' ? this.detecteur.neutre : 0);
+    if (Math.abs(rel) < 20) {
+      const r = rotationPourGravite(ech);
+      if (r !== null && r !== this.rotation) this.appliquerRotation(r);
+    }
+
+    // Préparation : démarrage auto quand le téléphone est tenu en paysage, vertical, stable ~0,8 s
+    if (this.phase === 'prep' && this.el.pause.hidden) {
+      const paysage = Math.abs(ech.gx) > 7 && Math.abs(ech.pitch) < 30;
+      this._stabilite = paysage ? this._stabilite + 1 : 0;
+      if (this._stabilite > 45) this.decompte();
+    }
+  }
+
+  appliquerRotation(r, force = false) {
+    if (!force && r === this.rotation) return;
+    if (window.innerWidth > window.innerHeight) r = 0;
+    this.rotation = r;
+    const p = this.el.pivot;
+    const w = window.innerWidth, h = window.innerHeight;
+    if (r) {
+      p.style.width = h + 'px';
+      p.style.height = w + 'px';
+    } else {
+      p.style.width = w + 'px';
+      p.style.height = h + 'px';
+    }
+    p.style.setProperty('--rot', r + 'deg');
+    p.classList.toggle('pivote', !!r);
+    this.enreg({ rotation: r });
+    // Le texte doit être réajusté aux nouvelles dimensions
+    requestAnimationFrame(() => ajusterTexte(this.el.mot, this.el.centre));
+  }
+
+  // ---- Entrées ----
+  _toucher(e) {
+    if (e.target.closest('button')) return;
+    if (this.phase === 'prep') { e.preventDefault(); return this.decompte(); }
+    if (!this.tactile || this.phase !== 'jeu') return;
+    const zone = e.target.closest('[data-geste]');
+    if (zone) { e.preventDefault(); this.geste(zone.dataset.geste, 'tactile'); }
+  }
+
+  _clavier(e) {
+    if (this.phase === 'prep' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); return this.decompte(); }
+    if (e.key === 'Escape') return this.pause();
+    if (this.phase !== 'jeu') return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); this.geste('trouve', 'clavier'); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); this.geste('passe', 'clavier'); }
+  }
+
+  // ---- Pause / reprise / abandon ----
+  pause() {
+    if (!['jeu', 'retour', 'decompte'].includes(this.phase)) {
+      if (this.phase === 'prep') this.el.pause.hidden = false;
+      return;
+    }
+    this.phasePrecedente = this.phase === 'decompte' ? 'decompte' : this.phase;
+    if (this.phase === 'decompte') {
+      // On recommence le compte à rebours au retour
+      this.timers.forEach(clearTimeout); this.timers = [];
+      this.phase = 'prep';
+      this.el.pause.hidden = false;
+      return;
+    }
+    this.phase = 'pause';
+    this.el.pause.hidden = false;
+  }
+
+  reprendre() {
+    this.el.pause.hidden = true;
+    if (this.phase === 'prep') { this.preparation(); return; }
+    if (this.phase !== 'pause') return;
+    this.tDernier = performance.now();
+    if (this.phasePrecedente === 'retour' || !this.motCourant) {
+      this.detecteur.armer();
+      this.motSuivant();
+    } else {
+      this.phase = 'jeu';
+    }
+  }
+
+  abandonner() {
+    this.nettoyer();
+    this.onAbandon && this.onAbandon();
+  }
+
+  // ---- Fin ----
+  terminer() {
+    if (this.phase === 'fin') return;
+    // Le mot affiché à la fin compte comme passé (modifiable dans le récap)
+    if (this.motCourant) this.resultats.push({ mot: this.motCourant, statut: 'passe', fin: true });
+    this.motCourant = null;
+    this.phase = 'fin';
+    this.el.chrono.textContent = '0';
+    sons.fin();
+    this.etatVisuel('fin');
+    this.afficherMot('TEMPS ÉCOULÉ !', '');
+    this.enreg({ mot: 'TEMPS ÉCOULÉ !', restant: 0 });
+    const promesseVideo = new Promise(resolve => {
+      setTimeout(() => {
+        if (this.enregistreur && this.videoActive) this.enregistreur.arreter().then(resolve);
+        else { if (this.enregistreur) this.enregistreur.liberer(); resolve(null); }
+      }, 1200);
+    });
+    this.timers.push(setTimeout(() => {
+      this.nettoyer(false);
+      this.onFin({ resultats: this.resultats, video: promesseVideo, avecVideo: !!this.videoActive });
+    }, 1500));
+  }
+
+  nettoyer(libererVideo = true) {
+    if (this.phase !== 'fin') this.phase = 'arret';
+    cancelAnimationFrame(this.boucle);
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    if (this.desabonner) this.desabonner();
+    this.desabonner = null;
+    document.removeEventListener('keydown', this._clavier);
+    this.ecran.removeEventListener('pointerdown', this._toucher);
+    window.removeEventListener('resize', this._redim);
+    document.removeEventListener('visibilitychange', this._visibilite);
+    this.el.pause.hidden = true;
+    if (libererVideo && this.enregistreur) this.enregistreur.liberer();
+  }
+
+  // ---- Affichage ----
+  etatVisuel(etat) {
+    this.el.pivot.dataset.etat = etat;
+  }
+
+  afficherMot(texte, sous) {
+    this.el.mot.textContent = texte;
+    this.el.sous.textContent = sous || '';
+    this.el.sous.hidden = !sous;
+    ajusterTexte(this.el.mot, this.el.centre);
+  }
+
+  enreg(champs) {
+    if (this.enregistreur) this.enregistreur.majEtat(champs);
+  }
+}
