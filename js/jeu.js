@@ -156,7 +156,7 @@ export class Manche {
     window.addEventListener('orientationchange', this._redim);
     if (window.ResizeObserver) {
       this._observateur = new ResizeObserver(() => this.appliquerRotation(this.rotation, true));
-      this._observateur.observe(this.ecran);
+      this._observateur.observe(document.documentElement);
     }
     document.addEventListener('visibilitychange', this._visibilite);
     this.ecran.classList.toggle('sans-tactile', !this.tactile);
@@ -300,13 +300,36 @@ export class Manche {
     }
   }
 
+  // Taille de l'écran de jeu.
+  // iOS 26 : dans une app ajoutée à l'écran d'accueil, la zone d'affichage peut être plus
+  // courte que l'écran (bande noire de la hauteur de la barre d'état, en bas). Dans ce cas
+  // on agrandit l'écran de jeu jusqu'à la vraie taille de l'écran (screen.width/height).
+  tailleEcran() {
+    const e = this.ecran;
+    e.style.width = ''; e.style.height = ''; e.style.bottom = ''; e.style.right = '';
+    let w = e.clientWidth || window.innerWidth;
+    let h = e.clientHeight || window.innerHeight;
+    const appInstallee = window.navigator.standalone === true
+      || window.matchMedia('(display-mode: standalone)').matches;
+    if (appInstallee && window.screen && screen.width && screen.height) {
+      const petit = Math.min(screen.width, screen.height);
+      const grand = Math.max(screen.width, screen.height);
+      const [sw, sh] = h >= w ? [petit, grand] : [grand, petit];
+      // On n'agrandit que s'il manque une bande raisonnable (pas plus de 15 % de l'écran)
+      if (sw >= w && sh >= h && sw - w <= sw * 0.15 && sh - h <= sh * 0.15 && (sw > w || sh > h)) {
+        w = sw; h = sh;
+        Object.assign(e.style, { width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto' });
+      }
+    }
+    return [w, h];
+  }
+
   appliquerRotation(r, force = false) {
     if (!force && r === this.rotation) return;
     // Taille réelle de l'écran de jeu (position: fixed, inset: 0), pas window.innerHeight :
     // iOS envoie « resize » pendant la rotation, avant que innerHeight soit à jour,
     // ce qui laissait des bandes noires.
-    const w = this.ecran.clientWidth || window.innerWidth;
-    const h = this.ecran.clientHeight || window.innerHeight;
+    const [w, h] = this.tailleEcran();
     if (w > h) r = 0;
     this.rotation = r;
     const p = this.el.pivot;
@@ -422,6 +445,7 @@ export class Manche {
     window.removeEventListener('orientationchange', this._redim);
     clearTimeout(this._redimT1); clearTimeout(this._redimT2);
     if (this._observateur) { this._observateur.disconnect(); this._observateur = null; }
+    Object.assign(this.ecran.style, { width: '', height: '', right: '', bottom: '' });
     document.removeEventListener('visibilitychange', this._visibilite);
     this.el.pause.hidden = true;
     if (libererVideo && this.enregistreur) this.enregistreur.liberer();
