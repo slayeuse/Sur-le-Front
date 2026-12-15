@@ -135,7 +135,13 @@ export class Manche {
     });
     this._clavier = this._clavier.bind(this);
     this._toucher = this._toucher.bind(this);
-    this._redim = () => this.appliquerRotation(this.rotation, true);
+    // iOS : on re-mesure aussi un peu après la rotation, quand la taille est stabilisée
+    this._redim = () => {
+      this.appliquerRotation(this.rotation, true);
+      clearTimeout(this._redimT1); clearTimeout(this._redimT2);
+      this._redimT1 = setTimeout(() => this.appliquerRotation(this.rotation, true), 250);
+      this._redimT2 = setTimeout(() => this.appliquerRotation(this.rotation, true), 700);
+    };
     this._visibilite = () => { if (document.hidden) this.pause(); };
     this._stabilite = 0;
   }
@@ -147,6 +153,11 @@ export class Manche {
     document.addEventListener('keydown', this._clavier);
     this.ecran.addEventListener('pointerdown', this._toucher);
     window.addEventListener('resize', this._redim);
+    window.addEventListener('orientationchange', this._redim);
+    if (window.ResizeObserver) {
+      this._observateur = new ResizeObserver(() => this.appliquerRotation(this.rotation, true));
+      this._observateur.observe(this.ecran);
+    }
     document.addEventListener('visibilitychange', this._visibilite);
     this.ecran.classList.toggle('sans-tactile', !this.tactile);
     // Couleur du paquet pour l'écran du mot (texte noir ou blanc selon la clarté)
@@ -291,16 +302,21 @@ export class Manche {
 
   appliquerRotation(r, force = false) {
     if (!force && r === this.rotation) return;
-    if (window.innerWidth > window.innerHeight) r = 0;
+    // Taille réelle de l'écran de jeu (position: fixed, inset: 0), pas window.innerHeight :
+    // iOS envoie « resize » pendant la rotation, avant que innerHeight soit à jour,
+    // ce qui laissait des bandes noires.
+    const w = this.ecran.clientWidth || window.innerWidth;
+    const h = this.ecran.clientHeight || window.innerHeight;
+    if (w > h) r = 0;
     this.rotation = r;
     const p = this.el.pivot;
-    const w = window.innerWidth, h = window.innerHeight;
     if (r) {
       p.style.width = h + 'px';
       p.style.height = w + 'px';
     } else {
-      p.style.width = w + 'px';
-      p.style.height = h + 'px';
+      // Sans rotation : le pivot suit l'écran tout seul, quelle que soit sa taille
+      p.style.width = '100%';
+      p.style.height = '100%';
     }
     p.style.setProperty('--rot', r + 'deg');
     p.classList.toggle('pivote', !!r);
@@ -403,6 +419,9 @@ export class Manche {
     document.removeEventListener('keydown', this._clavier);
     this.ecran.removeEventListener('pointerdown', this._toucher);
     window.removeEventListener('resize', this._redim);
+    window.removeEventListener('orientationchange', this._redim);
+    clearTimeout(this._redimT1); clearTimeout(this._redimT2);
+    if (this._observateur) { this._observateur.disconnect(); this._observateur = null; }
     document.removeEventListener('visibilitychange', this._visibilite);
     this.el.pause.hidden = true;
     if (libererVideo && this.enregistreur) this.enregistreur.liberer();
