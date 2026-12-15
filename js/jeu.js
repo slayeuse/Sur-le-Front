@@ -135,13 +135,7 @@ export class Manche {
     });
     this._clavier = this._clavier.bind(this);
     this._toucher = this._toucher.bind(this);
-    // iOS : on re-mesure aussi un peu après la rotation, quand la taille est stabilisée
-    this._redim = () => {
-      this.appliquerRotation(this.rotation, true);
-      clearTimeout(this._redimT1); clearTimeout(this._redimT2);
-      this._redimT1 = setTimeout(() => this.appliquerRotation(this.rotation, true), 250);
-      this._redimT2 = setTimeout(() => this.appliquerRotation(this.rotation, true), 700);
-    };
+    this._redim = () => this.appliquerRotation(this.rotation, true);
     this._visibilite = () => { if (document.hidden) this.pause(); };
     this._stabilite = 0;
   }
@@ -153,11 +147,6 @@ export class Manche {
     document.addEventListener('keydown', this._clavier);
     this.ecran.addEventListener('pointerdown', this._toucher);
     window.addEventListener('resize', this._redim);
-    window.addEventListener('orientationchange', this._redim);
-    if (window.ResizeObserver) {
-      this._observateur = new ResizeObserver(() => this.appliquerRotation(this.rotation, true));
-      this._observateur.observe(document.documentElement);
-    }
     document.addEventListener('visibilitychange', this._visibilite);
     this.ecran.classList.toggle('sans-tactile', !this.tactile);
     // Couleur du paquet pour l'écran du mot (texte noir ou blanc selon la clarté)
@@ -300,46 +289,18 @@ export class Manche {
     }
   }
 
-  // Taille de l'écran de jeu.
-  // iOS 26 : dans une app ajoutée à l'écran d'accueil, la zone d'affichage peut être plus
-  // courte que l'écran (bande noire de la hauteur de la barre d'état, en bas). Dans ce cas
-  // on agrandit l'écran de jeu jusqu'à la vraie taille de l'écran (screen.width/height).
-  tailleEcran() {
-    const e = this.ecran;
-    e.style.width = ''; e.style.height = ''; e.style.bottom = ''; e.style.right = '';
-    let w = e.clientWidth || window.innerWidth;
-    let h = e.clientHeight || window.innerHeight;
-    const appInstallee = window.navigator.standalone === true
-      || window.matchMedia('(display-mode: standalone)').matches;
-    if (appInstallee && window.screen && screen.width && screen.height) {
-      const petit = Math.min(screen.width, screen.height);
-      const grand = Math.max(screen.width, screen.height);
-      const [sw, sh] = h >= w ? [petit, grand] : [grand, petit];
-      // On n'agrandit que s'il manque une bande raisonnable (pas plus de 15 % de l'écran)
-      if (sw >= w && sh >= h && sw - w <= sw * 0.15 && sh - h <= sh * 0.15 && (sw > w || sh > h)) {
-        w = sw; h = sh;
-        Object.assign(e.style, { width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto' });
-      }
-    }
-    return [w, h];
-  }
-
   appliquerRotation(r, force = false) {
     if (!force && r === this.rotation) return;
-    // Taille réelle de l'écran de jeu (position: fixed, inset: 0), pas window.innerHeight :
-    // iOS envoie « resize » pendant la rotation, avant que innerHeight soit à jour,
-    // ce qui laissait des bandes noires.
-    const [w, h] = this.tailleEcran();
-    if (w > h) r = 0;
+    if (window.innerWidth > window.innerHeight) r = 0;
     this.rotation = r;
     const p = this.el.pivot;
+    const w = window.innerWidth, h = window.innerHeight;
     if (r) {
       p.style.width = h + 'px';
       p.style.height = w + 'px';
     } else {
-      // Sans rotation : le pivot suit l'écran tout seul, quelle que soit sa taille
-      p.style.width = '100%';
-      p.style.height = '100%';
+      p.style.width = w + 'px';
+      p.style.height = h + 'px';
     }
     p.style.setProperty('--rot', r + 'deg');
     p.classList.toggle('pivote', !!r);
@@ -442,10 +403,6 @@ export class Manche {
     document.removeEventListener('keydown', this._clavier);
     this.ecran.removeEventListener('pointerdown', this._toucher);
     window.removeEventListener('resize', this._redim);
-    window.removeEventListener('orientationchange', this._redim);
-    clearTimeout(this._redimT1); clearTimeout(this._redimT2);
-    if (this._observateur) { this._observateur.disconnect(); this._observateur = null; }
-    Object.assign(this.ecran.style, { width: '', height: '', right: '', bottom: '' });
     document.removeEventListener('visibilitychange', this._visibilite);
     this.el.pause.hidden = true;
     if (libererVideo && this.enregistreur) this.enregistreur.liberer();

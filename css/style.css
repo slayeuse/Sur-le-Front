@@ -363,7 +363,7 @@ input[type="text"]:focus, textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
   --encre: #fff;
   --marge: max(16px, var(--sa-t), var(--sa-b), var(--sa-l), var(--sa-r));
   position: absolute; left: 50%; top: 50%;
-  width: 100%; height: 100%; margin: 0;
+  width: 100vw; height: 100vh; margin: 0;
   transform: translate(-50%, -50%) rotate(var(--rot));
   transform-origin: 50% 50%;
   background: var(--fond); color: var(--encre);
