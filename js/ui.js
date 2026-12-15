@@ -2,7 +2,7 @@
 // Point d'entrée de l'application (chargé par index.html).
 
 import { APP_NAME, APP_VERSION, DUREES, MOTS_MIN_PAQUET } from './config.js';
-import { DECKS, MELANGE_ID, construireMelange } from './decks.js';
+import { DECKS, GROUPES, MELANGE_ID, construireMelange } from './decks.js';
 import * as stock from './stockage.js';
 import * as audio from './audio.js';
 import { sons } from './audio.js';
@@ -28,6 +28,7 @@ const etat = {
   video: null,            // résultat de l'enregistrement
   partie: stock.lirePartieEquipes(),
   editeurId: null,
+  filtre: 'tout',         // catégorie affichée sur l'accueil
   configEquipes: { nombre: 2, noms: [], manches: 3 },
   retourAutorisation: 'accueil',
 };
@@ -84,12 +85,42 @@ const COLLAGE_RELAIS = [
 ];
 
 // ---------- Utilitaires d'interface ----------
+// Écrans « racines » : ceux de la barre d'onglets du bas
+const RACINES = ['accueil', 'mes-paquets', 'parties', 'reglages'];
 let ecranCourant = null;
-function afficher(id) {
+let derniereRacine = 'accueil';
+
+function afficher(id, { garderFeuille = false } = {}) {
+  if (!garderFeuille) fermerFeuille(true);
+  const precedent = ecranCourant;
   $$('.ecran').forEach(e => { e.hidden = e.id !== 'ecran-' + id; });
   const ecran = $('#ecran-' + id);
-  if (ecran) ecran.scrollTop = 0;
+  if (ecran) {
+    ecran.scrollTop = 0;
+    // Transition : fondu entre onglets, glissement depuis la droite sinon
+    ecran.classList.remove('pousse', 'fondu');
+    if (precedent && precedent !== id && id !== 'jeu') {
+      void ecran.offsetWidth;
+      ecran.classList.add(RACINES.includes(id) && RACINES.includes(precedent) ? 'fondu' : 'pousse');
+    }
+  }
   ecranCourant = id;
+  if (RACINES.includes(id)) derniereRacine = id;
+  const barre = $('#barre-onglets');
+  barre.classList.toggle('cachee', !RACINES.includes(id));
+  $$('#barre-onglets [data-onglet]').forEach(b => {
+    const actif = b.dataset.onglet === id;
+    b.classList.toggle('actif', actif);
+    if (actif) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+}
+
+function allerOnglet(id) {
+  if (id === 'accueil') rendreAccueil();
+  if (id === 'mes-paquets') rendreMesPaquets();
+  if (id === 'parties') rendreParties();
+  if (id === 'reglages') return ouvrirReglages();
+  afficher(id);
 }
 
 let minuteurToast = null;
@@ -130,18 +161,19 @@ function tousLesPaquets() {
   return [...DECKS, ...stock.lirePaquetsPerso()];
 }
 
-function paquetsAffiches() {
-  const base = tousLesPaquets();
-  // « Mélange » n'apparaît qu'à partir de 2 paquets
-  return base.length >= 2 ? [...base, construireMelange(base)] : base;
+// « Mélange » n'existe qu'à partir de 2 paquets classiques (hors Tabou express)
+function melangeDisponible() {
+  return tousLesPaquets().filter(p => !p.tabou).length >= 2;
 }
 
 function paquetParId(id) {
-  if (id === MELANGE_ID) {
-    const base = tousLesPaquets();
-    return base.length >= 2 ? construireMelange(base) : null;
-  }
+  if (id === MELANGE_ID) return melangeDisponible() ? construireMelange(tousLesPaquets()) : null;
   return tousLesPaquets().find(p => p.id === id) || null;
+}
+
+function nomGroupe(id) {
+  const g = GROUPES.find(x => x.id === id);
+  return g ? g.nom : 'Autres';
 }
 
 function piochePour(paquet) {
@@ -173,21 +205,150 @@ function rendreAccueil() {
     bandeau.hidden = true;
   }
 
-  const grille = $('#grille-paquets');
-  grille.innerHTML = '';
-  for (const pq of paquetsAffiches()) {
-    grille.appendChild(pilule({
-      nom: pq.nom, info: String(pq.mots.length), sousInfo: pq.perso ? 'perso' : '',
-      couleur: pq.couleur, data: { paquet: pq.id },
-    }));
-  }
-  const creer = pilule({ nom: '+ Créer un paquet', classe: 'contour', data: { action: 'creer-paquet' } });
-  grille.appendChild(creer);
+  rendrePuces();
+  rendreSections();
 
   const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   const ios = /iP(hone|od|ad)/.test(navigator.userAgent);
   $('#pied-accueil').innerHTML = `${echapper(APP_NAME)} · v${APP_VERSION}` +
     (ios && !standalone ? '<br>Partager › « Sur l\'écran d\'accueil » pour jouer en plein écran.' : '');
+}
+
+// Puces de catégories (Tout, Écrans, Musique…, Tabou)
+function rendrePuces() {
+  const zone = $('#puces');
+  zone.innerHTML = '';
+  const liste = [{ id: 'tout', nom: 'Tout' }, ...GROUPES.map(g => ({ id: g.id, nom: g.tabou ? 'Tabou' : g.nom }))];
+  if (stock.lirePaquetsPerso().length) liste.push({ id: 'perso', nom: 'Mes paquets' });
+  for (const g of liste) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = g.nom;
+    b.dataset.filtre = g.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(g.id === etat.filtre));
+    b.classList.toggle('actif', g.id === etat.filtre);
+    zone.appendChild(b);
+  }
+}
+
+function sectionPaquets(titre, paquets, compteur = true) {
+  const frag = document.createDocumentFragment();
+  const tete = document.createElement('div');
+  tete.className = 'section-tete';
+  tete.innerHTML = `<h2>${echapper(titre)}</h2>${compteur ? `<span>${pluriel(paquets.length, 'paquet')}</span>` : ''}`;
+  frag.appendChild(tete);
+  const liste = document.createElement('div');
+  liste.className = 'liste-pilules';
+  paquets.forEach(pq => liste.appendChild(pilulePaquet(pq)));
+  frag.appendChild(liste);
+  return frag;
+}
+
+let rangCascade = 0;
+function pilulePaquet(pq) {
+  const el = pilule({
+    nom: pq.nom, info: String(pq.mots.length), couleur: pq.couleur,
+    classe: 'anim' + (pq.special ? ' melange' : ''), data: { paquet: pq.id },
+  });
+  el.style.setProperty('--i', rangCascade++);
+  if (pq.tabou) el.querySelector('.pilule-info').insertAdjacentHTML('afterbegin', '<span class="badge-tabou">Tabou</span>');
+  return el;
+}
+
+function rendreSections() {
+  const zone = $('#sections-accueil');
+  zone.innerHTML = '';
+  rangCascade = 0;
+  const f = etat.filtre;
+  const tous = tousLesPaquets();
+  const integres = tous.filter(p => !p.perso);
+  const perso = tous.filter(p => p.perso);
+  $('#carte-tabou').hidden = f !== 'tout';
+
+  if (f === 'tout') {
+    if (melangeDisponible()) {
+      const m = construireMelange(tous);
+      const liste = document.createElement('div');
+      liste.className = 'liste-pilules';
+      liste.style.marginTop = '14px';
+      liste.appendChild(pilulePaquet({ ...m, nom: 'Mélange' }));
+      zone.appendChild(liste);
+    }
+    for (const g of GROUPES.filter(x => !x.tabou)) {
+      const ps = integres.filter(p => p.groupe === g.id);
+      if (ps.length) zone.appendChild(sectionPaquets(g.nom, ps));
+    }
+    const autres = integres.filter(p => !p.tabou && !GROUPES.some(g => g.id === p.groupe));
+    if (autres.length) zone.appendChild(sectionPaquets('Autres', autres));
+    if (perso.length) zone.appendChild(sectionPaquets('Mes paquets', perso));
+  } else if (f === 'perso') {
+    zone.appendChild(sectionPaquets('Mes paquets', perso));
+  } else {
+    const g = GROUPES.find(x => x.id === f);
+    const ps = integres.filter(p => p.groupe === f);
+    if (g && ps.length) zone.appendChild(sectionPaquets(g.nom, ps));
+    if (g && g.tabou) {
+      const n = document.createElement('p');
+      n.className = 'note';
+      n.textContent = 'Les autres voient le mot et 3 mots interdits : ils doivent te le faire deviner sans les dire.';
+      zone.insertBefore(n, zone.children[1] || null);
+    }
+  }
+}
+
+function choisirFiltre(id) {
+  if (etat.filtre === id) return;
+  etat.filtre = id;
+  rendrePuces();
+  rendreSections();
+  const puce = $(`#puces [data-filtre="${id}"]`);
+  if (puce) puce.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  // Remonte juste sous le titre pour voir le début de la liste
+  const ecran = $('#ecran-accueil');
+  const haut = $('#puces').offsetTop - 12;
+  if (ecran.scrollTop > haut) ecran.scrollTo({ top: haut, behavior: 'smooth' });
+}
+
+// ============================================================
+// MES PAQUETS / PARTIES
+// ============================================================
+function rendreMesPaquets() {
+  const perso = stock.lirePaquetsPerso();
+  const liste = $('#liste-perso');
+  liste.innerHTML = '';
+  rangCascade = 0;
+  perso.forEach(p => liste.appendChild(pilulePaquet(p)));
+  $('#mes-paquets-vide').textContent = perso.length
+    ? 'Touche un paquet pour le jouer, le modifier ou le partager.'
+    : 'Crée tes propres paquets (10 mots minimum), puis partage-les par lien ou en fichier.';
+}
+
+function rendreParties() {
+  const zone = $('#parties-equipes');
+  const p = etat.partie;
+  if (p && !p.termine) {
+    zone.innerHTML = `<div class="carte-equipes"><p>Partie en équipes · manche ${p.manche}/${p.manches}</p>
+      <strong>Au tour de ${echapper(p.equipes[p.tour].nom)}</strong>
+      <button class="btn blanc" data-action="voir-scores">Voir les scores</button></div>`;
+  } else {
+    zone.innerHTML = `<div class="carte-equipes"><p>Entre amis</p><strong>Jouer en équipes</strong>
+      <button class="btn blanc" data-action="nouvelle-partie-equipes">Créer une partie</button></div>`;
+  }
+  const h = stock.lireHistorique();
+  const ul = $('#reg-historique');
+  ul.innerHTML = h.length ? '' : '<li class="vide note">Aucune partie pour le moment.</li>';
+  const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  h.slice(0, 40).forEach((e, k) => {
+    let date = '';
+    try { date = fmt.format(new Date(e.date)); } catch { date = ''; }
+    const li = pilule({
+      nom: e.equipe ? `${e.equipe} · ${e.paquet}` : e.paquet,
+      info: String(e.score), sousInfo: date, couleur: couleurPalette(k), balise: 'li', classe: 'anim',
+    });
+    li.style.setProperty('--i', k);
+    ul.appendChild(li);
+  });
 }
 
 // ============================================================
@@ -197,6 +358,11 @@ function ouvrirPaquet(id) {
   const p = paquetParId(id);
   if (!p) { toast('Paquet introuvable'); return rendreAccueil(); }
   etat.paquet = p;
+  // La feuille s'ouvre par-dessus l'écran racine (accueil ou mes paquets)
+  if (!RACINES.includes(ecranCourant)) {
+    const racine = p.perso && ecranCourant !== 'accueil' ? 'mes-paquets' : derniereRacine;
+    allerOnglet(racine);
+  }
   const hero = $('#fiche-nom');
   hero.style.setProperty('--c', p.couleur);
   hero.style.setProperty('--ct', couleurTexte(p.couleur));
@@ -204,6 +370,7 @@ function ouvrirPaquet(id) {
   // Réduit la taille si le nom est long
   hero.style.fontSize = p.nom.length > 18 ? '30px' : p.nom.length > 12 ? '36px' : '';
   $('#fiche-nb').textContent = `${p.emoji} ${pluriel(p.mots.length, 'mot')}`;
+  $('#fiche-groupe').textContent = p.special ? 'Au hasard' : p.perso ? 'Mon paquet' : p.tabou ? 'Tabou express' : nomGroupe(p.groupe);
   $('#fiche-desc').textContent = p.description || '';
   $('#fiche-desc').hidden = !p.description;
 
@@ -222,7 +389,59 @@ function ouvrirPaquet(id) {
   $('#fiche-note-video').hidden = possible;
 
   $('#actions-perso').hidden = !p.perso;
-  afficher('paquet');
+  ouvrirFeuille();
+}
+
+// ---------- Feuille : ouverture, fermeture, glisser vers le bas ----------
+let minuteurFeuille = null;
+function ouvrirFeuille() {
+  const fond = $('#feuille-paquet');
+  clearTimeout(minuteurFeuille);
+  fond.classList.remove('glisse');
+  fond.style.removeProperty('--tirer');
+  fond.querySelector('.feuille').scrollTop = 0;
+  fond.hidden = false;
+  void fond.offsetWidth; // relance l'animation
+  fond.classList.remove('ouverte');
+  requestAnimationFrame(() => fond.classList.add('ouverte'));
+  $('#barre-onglets').classList.add('cachee');
+}
+
+function fermerFeuille(immediat = false) {
+  const fond = $('#feuille-paquet');
+  if (!fond || fond.hidden) return;
+  fond.classList.remove('ouverte', 'glisse');
+  fond.style.removeProperty('--tirer');
+  clearTimeout(minuteurFeuille);
+  const fin = () => { fond.hidden = true; };
+  if (immediat) fin(); else minuteurFeuille = setTimeout(fin, 380);
+  if (RACINES.includes(ecranCourant)) $('#barre-onglets').classList.remove('cachee');
+}
+
+function brancherGlisserFeuille() {
+  const fond = $('#feuille-paquet');
+  const feuille = fond.querySelector('.feuille');
+  let y0 = null, dy = 0;
+  feuille.addEventListener('touchstart', e => {
+    if (feuille.scrollTop > 0 || e.target.closest('input, button.btn, .onglets')) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  feuille.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 4) {
+      fond.classList.add('glisse');
+      fond.style.setProperty('--tirer', dy + 'px');
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
+  feuille.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    y0 = null;
+    fond.classList.remove('glisse');
+    if (dy > 110) fermerFeuille();
+    else fond.style.removeProperty('--tirer');
+  });
 }
 
 function rendreSegmentsDuree(conteneur) {
@@ -277,7 +496,7 @@ async function demarrerManche(paquet, pPermission) {
     }
   }
 
-  afficher('jeu');
+  afficher('jeu'); // ferme aussi la feuille
   const ecran = $('#ecran-jeu');
   etat.manche = new Manche({
     paquet,
@@ -310,8 +529,10 @@ function finDeManche(paquet, { resultats, video, avecVideo }) {
     id: historiqueId, date: new Date().toISOString(), paquet: paquet.nom, emoji: paquet.emoji,
     score, total: resultats.length, mode: enEquipes ? 'equipes' : 'libre', equipe,
   });
-  etat.dernier = { resultats, paquet, historiqueId, score, equipe, enEquipes };
+  etat.dernier = { resultats, paquet, historiqueId, score, equipe, enEquipes, cascade: true };
   rendreRecap();
+  etat.dernier.cascade = false;
+  compterScore(score);
 
   const zoneVideo = $('#recap-video');
   const btnVideo = $('[data-action="voir-video"]');
@@ -353,6 +574,7 @@ function rendreRecap() {
       data: { index: i },
     });
     b.setAttribute('aria-label', `${r.mot} : ${trouve ? 'trouvé' : 'passé'}. Toucher pour corriger.`);
+    if (d.cascade) { b.classList.add('anim'); b.style.setProperty('--i', i); }
     li.appendChild(b);
     liste.appendChild(li);
   });
@@ -362,6 +584,21 @@ function rendreRecap() {
   $('[data-action="rejouer"]').hidden = d.enEquipes;
   $('[data-action="joueur-suivant"]').hidden = d.enEquipes;
   $('[data-action="changer-paquet"]').hidden = d.enEquipes;
+}
+
+// Le score défile de 0 jusqu'au résultat
+function compterScore(fin) {
+  const el = $('#recap-score');
+  el.classList.remove('compte'); void el.offsetWidth; el.classList.add('compte');
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || fin < 2) { el.textContent = fin; return; }
+  const debut = performance.now(), duree = Math.min(900, 120 + fin * 60);
+  const pas = t => {
+    const k = Math.min(1, (t - debut) / duree);
+    el.textContent = Math.round(fin * (1 - Math.pow(1 - k, 3)));
+    if (k < 1 && ecranCourant === 'recap') requestAnimationFrame(pas);
+    else el.textContent = etat.dernier ? etat.dernier.score : fin;
+  };
+  requestAnimationFrame(pas);
 }
 
 function basculerMot(i) {
@@ -576,19 +813,6 @@ function ouvrirReglages() {
   $('#reg-tactile').checked = r.tactile;
   $('#reg-version').textContent = `${APP_NAME} · version ${APP_VERSION}`;
 
-  const h = stock.lireHistorique();
-  const ul = $('#reg-historique');
-  ul.innerHTML = h.length ? '' : '<li class="vide">Aucune partie pour le moment.</li>';
-  let k = 0;
-  const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  h.slice(0, 30).forEach(e => {
-    let date = '';
-    try { date = fmt.format(new Date(e.date)); } catch { date = ''; }
-    ul.appendChild(pilule({
-      nom: e.equipe ? `${e.equipe} · ${e.paquet}` : e.paquet,
-      info: String(e.score), sousInfo: date, couleur: couleurPalette(k++), balise: 'li',
-    }));
-  });
   afficher('reglages');
 }
 
@@ -808,8 +1032,7 @@ async function supprimerPaquet() {
   if (r !== 'oui') return;
   stock.ecrirePaquetsPerso(stock.lirePaquetsPerso().filter(x => x.id !== p.id));
   toast('Paquet supprimé');
-  rendreAccueil();
-  afficher('accueil');
+  allerOnglet(derniereRacine);
 }
 
 // ---------- Export / import / partage par lien ----------
@@ -904,7 +1127,7 @@ async function surFichierImporte(e) {
   if (erreurs.length) await modale(ajoutes ? 'Import partiel' : 'Import impossible', erreurs.join('\n'));
   if (ajoutes) {
     toast(`${pluriel(ajoutes, 'paquet')} importé${ajoutes > 1 ? 's' : ''} ✔`);
-    if (ajoutes === 1) ouvrirPaquet(dernierId); else afficher('accueil');
+    if (ajoutes === 1) ouvrirPaquet(dernierId); else allerOnglet('mes-paquets');
   }
 }
 
@@ -958,8 +1181,10 @@ function surClic(e) {
   const cible = e.target.closest('button, [data-action]');
   if (!cible) return;
 
-  // Cartes paquets
+  // Cartes paquets, catégories, onglets
   if (cible.dataset.paquet) return ouvrirPaquet(cible.dataset.paquet);
+  if (cible.dataset.filtre) return choisirFiltre(cible.dataset.filtre);
+  if (cible.dataset.onglet) return allerOnglet(cible.dataset.onglet);
   if (cible.dataset.duree) return changerDuree(Number(cible.dataset.duree));
   if (cible.dataset.mode) {
     const m = cible.dataset.mode;
@@ -979,8 +1204,10 @@ function surClic(e) {
   const action = cible.dataset.action;
   if (!action) return;
   switch (action) {
-    case 'accueil': rendreAccueil(); afficher('accueil'); break;
+    case 'accueil': allerOnglet('accueil'); break;
     case 'reglages': ouvrirReglages(); break;
+    case 'fermer-feuille': fermerFeuille(); break;
+    case 'nouvelle-partie-equipes': ouvrirConfigEquipes(); break;
     case 'creer-paquet': ouvrirEditeur(); break;
     case 'jouer': jouer(); break;
     case 'pause-jeu': etat.manche && etat.manche.pause(); break;
@@ -990,13 +1217,13 @@ function surClic(e) {
     case 'abandonner': etat.manche && etat.manche.abandonner(); break;
     case 'rejouer': jouer(); break;
     case 'joueur-suivant': collage($('#collage-relais'), COLLAGE_RELAIS); afficher('relais'); break;
-    case 'changer-paquet': rendreAccueil(); afficher('accueil'); break;
+    case 'changer-paquet': allerOnglet('accueil'); break;
     case 'voir-video': voirVideo(); break;
     case 'retour-recap': $('#lecteur-video').pause(); afficher('recap'); break;
     case 'partager-video': partagerVideo(etat.video).then(r => { if (r === 'telechargement') toast('Vidéo téléchargée'); }); break;
     case 'telecharger-video': if (etat.video) telechargerVideo(etat.video); break;
     case 'modifier-paquet': if (etat.paquet) ouvrirEditeur(etat.paquet.id); break;
-    case 'annuler-editeur': etat.editeurId && paquetParId(etat.editeurId) ? ouvrirPaquet(etat.editeurId) : (rendreAccueil(), afficher('accueil')); break;
+    case 'annuler-editeur': etat.editeurId && paquetParId(etat.editeurId) ? ouvrirPaquet(etat.editeurId) : allerOnglet(derniereRacine); break;
     case 'supprimer-paquet': supprimerPaquet(); break;
     case 'exporter-paquet': exporterPaquet(); break;
     case 'partager-paquet': partagerPaquet(); break;
@@ -1041,6 +1268,7 @@ function surClic(e) {
 
 function brancherEvenements() {
   document.addEventListener('click', surClic);
+  brancherGlisserFeuille();
 
   // Réglages
   $('#reg-son').addEventListener('change', e => majReglage('son', e.target.checked));

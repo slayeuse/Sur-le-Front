@@ -1,6 +1,6 @@
 // Service worker : met en cache tous les fichiers pour jouer hors ligne.
 // À CHAQUE DÉPLOIEMENT : changer VERSION pour que les téléphones récupèrent la mise à jour.
-const VERSION = 'sur-le-front-v1.0.0';
+const VERSION = 'sur-le-front-v1.1.0';
 
 const FICHIERS = [
   './',

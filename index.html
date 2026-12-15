@@ -29,11 +29,15 @@
     <symbol id="i-retour" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></g></symbol>
+    <symbol id="i-jouer" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-paquets" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="6" rx="3"/><rect x="4" y="14" width="16" height="6" rx="3"/></g></symbol>
+    <symbol id="i-parties" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-fermer" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
   </svg>
 
-  <!-- ===================== ACCUEIL ===================== -->
-  <section class="ecran" id="ecran-accueil">
-    <div class="onglets" role="tablist" aria-label="Mode de partie">
+  <!-- ===================== ACCUEIL (onglet Jouer) ===================== -->
+  <section class="ecran racine" id="ecran-accueil">
+    <div class="segment" role="tablist" aria-label="Mode de partie">
       <button class="onglet" role="tab" data-mode="libre">Libre</button>
       <button class="onglet" role="tab" data-mode="equipes">Équipes</button>
     </div>
@@ -41,14 +45,43 @@
 
     <div class="bandeau-equipes" id="bandeau-equipes" hidden></div>
 
-    <p class="etiquette">Paquets</p>
-    <div class="liste-pilules" id="grille-paquets"></div>
-    <p class="pied" id="pied-accueil"></p>
+    <button class="carte-tabou" id="carte-tabou" data-filtre="tabou" type="button">
+      <span class="carte-tabou-texte">
+        <small>Nouveau mode</small>
+        <strong>Tabou express</strong>
+        <span>Fais deviner sans dire les 3 mots interdits</span>
+      </span>
+      <span class="carte-tabou-deco" aria-hidden="true">
+        <span class="deco-mot">Croissant</span>
+        <span class="deco-interdit un">beurre</span>
+        <span class="deco-interdit deux">France</span>
+      </span>
+    </button>
 
-    <div class="boutons-flottants">
-      <button class="rond" data-action="reglages" aria-label="Réglages"><svg><use href="#i-reglages"/></svg></button>
-      <button class="rond" data-action="creer-paquet" aria-label="Créer un paquet"><svg><use href="#i-plus"/></svg></button>
+    <div class="puces" id="puces" role="tablist" aria-label="Catégories"></div>
+    <div id="sections-accueil"></div>
+
+    <button class="pilule contour creer" type="button" data-action="creer-paquet"><span class="pilule-nom">+ Créer un paquet</span></button>
+    <p class="pied" id="pied-accueil"></p>
+  </section>
+
+  <!-- ===================== MES PAQUETS ===================== -->
+  <section class="ecran racine" id="ecran-mes-paquets" hidden>
+    <h1 class="titre-app">Mes paquets</h1>
+    <p class="note" id="mes-paquets-vide">Crée tes propres paquets (10 mots minimum), puis partage-les par lien ou en fichier.</p>
+    <div class="liste-pilules" id="liste-perso"></div>
+    <div class="actions">
+      <button class="btn blanc" data-action="creer-paquet">Créer un paquet</button>
+      <button class="btn gris" data-action="importer-paquet">Importer un fichier .json</button>
     </div>
+  </section>
+
+  <!-- ===================== PARTIES ===================== -->
+  <section class="ecran racine" id="ecran-parties" hidden>
+    <h1 class="titre-app">Parties</h1>
+    <div id="parties-equipes"></div>
+    <p class="etiquette">Dernières parties</p>
+    <ul class="liste-pilules historique" id="reg-historique"></ul>
   </section>
 
   <!-- ===================== AUTORISATION CAPTEURS (iOS) ===================== -->
@@ -62,38 +95,41 @@
     </div>
   </section>
 
-  <!-- ===================== FICHE PAQUET ===================== -->
-  <section class="ecran" id="ecran-paquet" hidden>
-    <header class="barre">
-      <button class="rond petit" data-action="accueil" aria-label="Retour"><svg><use href="#i-retour"/></svg></button>
-    </header>
-    <div class="fiche-hero" id="fiche-carte">
-      <div class="pilule-hero" id="fiche-nom"></div>
-      <div class="pilule-nb" id="fiche-nb"></div>
-    </div>
-    <p class="fiche-desc" id="fiche-desc"></p>
-    <p class="tour-equipe" id="fiche-tour" hidden></p>
+  <!-- ===================== FICHE PAQUET (feuille qui monte du bas) ===================== -->
+  <div class="feuille-fond" id="feuille-paquet" hidden>
+    <div class="voile" data-action="fermer-feuille"></div>
+    <section class="feuille" role="dialog" aria-modal="true" aria-labelledby="fiche-nom">
+      <div class="poignee" aria-hidden="true"></div>
+      <button class="rond petit fermer" data-action="fermer-feuille" aria-label="Fermer"><svg><use href="#i-fermer"/></svg></button>
+      <div class="fiche-hero">
+        <div class="pilule-groupe" id="fiche-groupe"></div>
+        <div class="pilule-hero" id="fiche-nom"></div>
+        <div class="pilule-nb" id="fiche-nb"></div>
+      </div>
+      <p class="fiche-desc" id="fiche-desc"></p>
+      <p class="tour-equipe" id="fiche-tour" hidden></p>
 
-    <p class="etiquette">Durée</p>
-    <div class="onglets large" id="fiche-durees"></div>
+      <p class="etiquette">Durée</p>
+      <div class="onglets large" id="fiche-durees"></div>
 
-    <label class="ligne-interrupteur">
-      <span>Filmer les amis</span>
-      <input type="checkbox" id="fiche-video">
-      <span class="curseur" aria-hidden="true"></span>
-    </label>
-    <p class="note" id="fiche-note-video" hidden>La vidéo n'est pas disponible sur cet appareil.</p>
+      <label class="ligne-interrupteur">
+        <span>Filmer les amis</span>
+        <input type="checkbox" id="fiche-video">
+        <span class="curseur" aria-hidden="true"></span>
+      </label>
+      <p class="note" id="fiche-note-video" hidden>La vidéo n'est pas disponible sur cet appareil.</p>
 
-    <button class="btn blanc jouer" data-action="jouer">Jouer</button>
+      <button class="btn blanc jouer" data-action="jouer">Jouer</button>
 
-    <div class="actions-perso" id="actions-perso" hidden>
-      <p class="etiquette">Mon paquet</p>
-      <button class="btn gris" data-action="modifier-paquet">Modifier</button>
-      <button class="btn gris" data-action="partager-paquet">Partager le lien</button>
-      <button class="btn gris" data-action="exporter-paquet">Exporter en .json</button>
-      <button class="btn gris rouge" data-action="supprimer-paquet">Supprimer</button>
-    </div>
-  </section>
+      <div class="actions-perso" id="actions-perso" hidden>
+        <p class="etiquette">Mon paquet</p>
+        <button class="btn gris" data-action="modifier-paquet">Modifier</button>
+        <button class="btn gris" data-action="partager-paquet">Partager le lien</button>
+        <button class="btn gris" data-action="exporter-paquet">Exporter en .json</button>
+        <button class="btn gris rouge" data-action="supprimer-paquet">Supprimer</button>
+      </div>
+    </section>
+  </div>
 
   <!-- ===================== RELAIS (joueur suivant) ===================== -->
   <section class="ecran ecran-centre" id="ecran-relais" hidden>
@@ -113,8 +149,10 @@
       <div class="zone-tactile droite" data-geste="trouve"><span>Trouvé</span></div>
       <button class="btn-pause" data-action="pause-jeu" aria-label="Pause"><i></i><i></i></button>
       <div class="chrono" aria-live="off">60</div>
+      <div class="etiquette-mode" hidden>Tabou express</div>
       <div class="jeu-centre">
         <div class="mot-boite"><div class="mot"></div></div>
+        <div class="interdits" hidden></div>
         <p class="sous-texte" hidden></p>
       </div>
       <div class="pause" hidden>
@@ -157,11 +195,8 @@
   </section>
 
   <!-- ===================== RÉGLAGES ===================== -->
-  <section class="ecran" id="ecran-reglages" hidden>
-    <header class="barre">
-      <button class="rond petit" data-action="accueil" aria-label="Retour"><svg><use href="#i-retour"/></svg></button>
-      <span class="titre-barre">Réglages</span>
-    </header>
+  <section class="ecran racine" id="ecran-reglages" hidden>
+    <h1 class="titre-app">Réglages</h1>
 
     <p class="etiquette">Durée d'une manche</p>
     <div class="onglets large" id="reg-durees"></div>
@@ -177,9 +212,6 @@
     </div>
     <label class="ligne-interrupteur"><span>Toucher l'écran<small>droite = trouvé, gauche = passer</small></span><input type="checkbox" id="reg-tactile"><span class="curseur"></span></label>
     <button class="btn gris" data-action="tester-gestes">Tester les gestes</button>
-
-    <p class="etiquette">Dernières parties</p>
-    <ul class="liste-pilules historique" id="reg-historique"></ul>
 
     <p class="etiquette">Données</p>
     <button class="btn gris" data-action="importer-paquet">Importer un paquet (.json)</button>
@@ -281,6 +313,14 @@
     <button class="btn blanc" data-action="eq-rejouer">Nouvelle partie</button>
     <button class="btn texte-seul" data-action="fin-equipes">Accueil</button>
   </section>
+
+  <!-- ===================== BARRE D'ONGLETS ===================== -->
+  <nav class="barre-onglets" id="barre-onglets" aria-label="Navigation principale">
+    <button type="button" data-onglet="accueil"><svg><use href="#i-jouer"/></svg><span>Jouer</span></button>
+    <button type="button" data-onglet="mes-paquets"><svg><use href="#i-paquets"/></svg><span>Mes paquets</span></button>
+    <button type="button" data-onglet="parties"><svg><use href="#i-parties"/></svg><span>Parties</span></button>
+    <button type="button" data-onglet="reglages"><svg><use href="#i-reglages"/></svg><span>Réglages</span></button>
+  </nav>
 
   <!-- ===================== MODALE / TOAST ===================== -->
   <div class="modale" id="modale" hidden>

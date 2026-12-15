@@ -115,7 +115,11 @@ export class Manche {
       chrono: this.ecran.querySelector('.chrono'),
       aide: this.ecran.querySelector('.aide-tactile'),
       pause: this.ecran.querySelector('.pause'),
+      interdits: this.ecran.querySelector('.interdits'),
+      mode: this.ecran.querySelector('.etiquette-mode'),
     };
+    // Tabou express : chaque mot a 3 mots interdits que les autres ne doivent pas dire
+    this.tabou = !!this.paquet.tabou;
     this.phase = 'arret';
     this.resultats = [];
     this.motCourant = null;
@@ -148,6 +152,7 @@ export class Manche {
     // Couleur du paquet pour l'écran du mot (texte noir ou blanc selon la clarté)
     this.el.pivot.style.setProperty('--c', this.paquet.couleur);
     this.el.pivot.style.setProperty('--ct', couleurTexte(this.paquet.couleur));
+    this.el.mode.hidden = !this.tabou;
     this.appliquerRotation(0, true);
     this.preparation();
   }
@@ -225,7 +230,9 @@ export class Manche {
   motSuivant() {
     this.motCourant = this.pioche.suivant();
     this.etatVisuel('mot');
-    this.afficherMot(this.motCourant, '');
+    const interdits = this.tabou && this.paquet.interdits ? (this.paquet.interdits[this.motCourant] || []) : null;
+    this.afficherMot(this.motCourant, '', interdits);
+    this.enreg({ interdits });
     if (!reduireMouvements()) {
       this.el.mot.classList.remove('pop'); void this.el.mot.offsetWidth; this.el.mot.classList.add('pop');
     }
@@ -406,10 +413,29 @@ export class Manche {
     this.el.pivot.dataset.etat = etat;
   }
 
-  afficherMot(texte, sous) {
+  afficherMot(texte, sous, interdits = null) {
     this.el.mot.textContent = texte;
     this.el.sous.textContent = sous || '';
     this.el.sous.hidden = !sous;
+    const zone = this.el.interdits;
+    zone.innerHTML = '';
+    if (interdits && interdits.length) {
+      const lib = document.createElement('span');
+      lib.className = 'etiquette-interdit';
+      lib.textContent = 'Interdit :';
+      zone.appendChild(lib);
+      interdits.forEach((m, i) => {
+        const b = document.createElement('span');
+        b.className = 'interdit';
+        b.style.setProperty('--i', i);
+        b.textContent = m;
+        zone.appendChild(b);
+      });
+      zone.hidden = false;
+    } else {
+      zone.hidden = true;
+      if (this.enregistreur) this.enregistreur.majEtat({ interdits: null });
+    }
     ajusterTexte(this.el.mot, this.el.centre);
   }
 

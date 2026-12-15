@@ -37,7 +37,7 @@ export class Enregistreur {
     this.recorder = null;
     this.morceaux = [];
     this.boucle = null;
-    this.etat = { mot: '', restant: null, rotation: 0, decompte: null, bandeau: null };
+    this.etat = { mot: '', restant: null, rotation: 0, decompte: null, bandeau: null, interdits: null };
     this.type = '';
   }
 
@@ -213,6 +213,15 @@ export class Enregistreur {
       pilule(LARGEUR / 2 - w / 2, 28, w, h, '#fff');
       c.fillStyle = '#000';
       lignes.forEach((l, i) => c.fillText(l, LARGEUR / 2, 28 + taille * 0.225 + hl * (i + 0.5) + 3));
+    }
+    // Tabou express : les mots interdits sous le mot
+    if (!this.etat.decompte && this.etat.interdits && this.etat.interdits.length) {
+      const texte = 'Interdit : ' + this.etat.interdits.join(' · ');
+      c.font = police(30);
+      const w = Math.min(LARGEUR - 120, c.measureText(texte).width + 50);
+      pilule(LARGEUR / 2 - w / 2, 178, w, 52, '#000');
+      c.fillStyle = '#fff';
+      c.fillText(texte, LARGEUR / 2, 206, LARGEUR - 160);
     }
 
     // --- Chrono ---

@@ -68,8 +68,11 @@ svg { width: 22px; height: 22px; display: block; }
   -webkit-overflow-scrolling: touch;
   padding: calc(var(--sa-t) + 14px) calc(var(--sa-r) + 16px) calc(var(--sa-b) + 32px) calc(var(--sa-l) + 16px);
   background: var(--noir);
-  animation: entree 0.2s ease-out;
 }
+.ecran.racine { padding-bottom: calc(var(--sa-b) + 130px); }
+.ecran.pousse { animation: pousse 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.ecran.fondu { animation: entree 0.22s ease-out both; }
+@keyframes pousse { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
 .ecran > * { max-width: 640px; margin-left: auto; margin-right: auto; }
 @keyframes entree { from { opacity: 0; } to { opacity: 1; } }
 
@@ -452,7 +455,7 @@ input[type="text"]:focus, textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
 .modale-carte h2 { font-size: 26px; margin: 0 8px 8px; }
 .modale-carte p { color: var(--texte-2); line-height: 1.45; margin: 0 8px 20px; white-space: pre-line; font-size: 16px; overflow-wrap: anywhere; }
 .toast {
-  position: fixed; left: 50%; bottom: calc(var(--sa-b) + 92px); z-index: 60;
+  position: fixed; left: 50%; bottom: calc(var(--sa-b) + 112px); z-index: 60;
   transform: translate(-50%, 20px); opacity: 0;
   background: #fff; color: #000; font-weight: 700; font-size: 15px;
   padding: 12px 20px; border-radius: 999px; max-width: 90vw; text-align: center;
@@ -469,3 +472,142 @@ input[type="text"]:focus, textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ============================================================
+   v1.1 — accueil par catégories, barre d'onglets, feuille, Tabou
+   ============================================================ */
+
+/* Apparition en cascade (pilules, mots du récap…) */
+.anim { animation: arrive 0.46s cubic-bezier(0.2, 1.25, 0.4, 1) both; animation-delay: calc(min(var(--i, 0), 14) * 32ms); }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* Interrupteur Libre / Équipes */
+.segment { display: inline-flex; gap: 4px; background: var(--gris-1); border-radius: 999px; padding: 4px; }
+.segment .onglet { min-height: 40px; }
+
+/* Carte « Tabou express » */
+.carte-tabou {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 116px; margin: 0 0 16px; padding: 18px 16px 18px 22px;
+  border: 0; border-radius: 32px; background: var(--gris-1); color: var(--texte); text-align: left; overflow: hidden;
+  transition: transform 0.12s;
+}
+.carte-tabou:active { transform: scale(0.98); }
+.carte-tabou-texte { display: flex; flex-direction: column; gap: 3px; max-width: 58%; }
+.carte-tabou-texte small { color: var(--texte-2); font-size: 13px; font-weight: 500; }
+.carte-tabou-texte strong { font-size: 27px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.02; }
+.carte-tabou-texte span { color: #b0b0b5; font-size: 13px; line-height: 1.35; }
+.carte-tabou-deco { position: relative; width: 132px; height: 92px; flex: none; }
+.deco-mot {
+  position: absolute; left: 0; top: 2px; background: var(--jaune); color: #000; border-radius: 999px;
+  padding: 10px 16px; font-size: 19px; font-weight: 700; letter-spacing: -0.03em;
+  animation: balance 3.2s ease-in-out infinite;
+}
+@keyframes balance { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(-3deg); } }
+.deco-interdit {
+  position: absolute; background: #000; color: #fff; border-radius: 999px; padding: 6px 11px;
+  font-size: 12px; font-weight: 700; text-decoration: line-through;
+}
+.deco-interdit.un { left: 4px; top: 56px; transform: rotate(6deg); }
+.deco-interdit.deux { left: 66px; top: 60px; transform: rotate(-5deg); }
+
+/* Puces de catégories, défilement horizontal */
+.puces {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 calc(-16px - var(--sa-r)) 4px calc(-16px - var(--sa-l));
+  padding: 2px calc(16px + var(--sa-r)) 6px calc(16px + var(--sa-l));
+  scroll-snap-type: x proximity;
+}
+.puces::-webkit-scrollbar { display: none; }
+.puces button {
+  flex: none; scroll-snap-align: start;
+  border: 0; border-radius: 999px; background: var(--gris-1); color: var(--texte);
+  min-height: 42px; padding: 10px 17px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+  transition: background 0.2s, color 0.2s, transform 0.12s;
+}
+.puces button:active { transform: scale(0.94); }
+.puces button.actif { background: #fff; color: #000; }
+
+/* Sections de l'accueil */
+.section-tete { display: flex; align-items: baseline; justify-content: space-between; margin: 24px 4px 10px; }
+.section-tete h2 { margin: 0; font-size: 26px; letter-spacing: -0.04em; }
+.section-tete span { color: var(--texte-2); font-size: 14px; }
+.badge-tabou { display: inline-block; background: #000; color: #fff; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 700; margin-right: 8px; vertical-align: 2px; }
+.pilule.melange { box-shadow: inset 0 0 0 2px #fff; }
+.pilule.creer { margin-top: 24px; }
+#sections-accueil .liste-pilules { margin-bottom: 4px; }
+
+/* Barre d'onglets façon app */
+.barre-onglets {
+  position: fixed; z-index: 20;
+  left: calc(var(--sa-l) + 14px); right: calc(var(--sa-r) + 14px); bottom: calc(var(--sa-b) + 14px);
+  max-width: 520px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  background: rgba(28, 28, 30, 0.94);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-radius: 999px; padding: 6px;
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s;
+}
+.barre-onglets.cachee { transform: translateY(140%); opacity: 0; pointer-events: none; }
+.barre-onglets button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 56px; border: 0; border-radius: 999px; background: transparent; color: var(--texte-2);
+  font-size: 11px; font-weight: 700; transition: background 0.2s, color 0.2s, transform 0.12s;
+}
+.barre-onglets button svg { width: 21px; height: 21px; }
+.barre-onglets button:active { transform: scale(0.92); }
+.barre-onglets button.actif { background: #fff; color: #000; }
+
+/* Feuille (fiche d'un paquet) qui monte du bas */
+.feuille-fond { position: fixed; inset: 0; z-index: 40; }
+.voile { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity 0.3s; }
+.feuille {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: calc(100% - var(--sa-t) - 40px); max-width: 640px; margin: 0 auto;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: var(--gris-1); border-radius: 36px 36px 0 0;
+  padding: 10px 20px calc(var(--sa-b) + 26px);
+  transform: translateY(105%); transition: transform 0.42s cubic-bezier(0.2, 1, 0.3, 1);
+}
+.feuille-fond.ouverte .voile { opacity: 1; }
+.feuille-fond.ouverte .feuille { transform: translateY(var(--tirer, 0px)); }
+.feuille-fond.glisse .feuille { transition: none; }
+.poignee { width: 40px; height: 5px; border-radius: 3px; background: var(--gris-3); margin: 0 auto 4px; }
+.feuille .fermer { position: absolute; top: 14px; right: 14px; background: var(--gris-2); z-index: 2; }
+.feuille .fermer svg { width: 18px; height: 18px; }
+.feuille .fiche-hero { height: 196px; }
+.feuille-fond.ouverte .pilule-hero { animation: chute 0.6s 0.12s cubic-bezier(0.2, 1.35, 0.4, 1) both; }
+@keyframes chute { from { opacity: 0; transform: translate(-50%, -110%) rotate(-24deg); } to { opacity: 1; transform: translate(-50%, -50%) rotate(-7deg); } }
+.pilule-groupe {
+  position: absolute; left: 8%; top: 10%; transform: rotate(-10deg);
+  background: #000; color: #fff; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700;
+}
+.feuille .onglets.large { background: #000; }
+.feuille .ligne-interrupteur { background: #000; }
+.feuille .btn.gris { background: var(--gris-2); }
+
+/* Jeu : Tabou express */
+.etiquette-mode {
+  position: absolute; top: calc(var(--marge) + 12px); left: 50%; transform: translateX(-50%); z-index: 2;
+  background: #000; color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.interdits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; max-width: 100%; }
+.interdits .etiquette-interdit { color: var(--encre); font-size: clamp(13px, 3vmin, 17px); font-weight: 700; margin-right: 2px; }
+.interdits .interdit {
+  background: #000; color: #fff; border-radius: 999px; padding: 0.35em 0.85em;
+  font-size: clamp(17px, 5.4vmin, 30px); font-weight: 700; letter-spacing: -0.02em;
+  text-decoration: line-through; text-decoration-thickness: 2px;
+  animation: arrive 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+}
+.interdits .interdit:nth-child(2) { transform: rotate(-3deg); }
+.interdits .interdit:nth-child(3) { transform: rotate(2deg); }
+.interdits .interdit:nth-child(4) { transform: rotate(-2deg); }
+
+/* Récap : score qui compte */
+.score-valeur.compte { animation: rebond 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes rebond { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Parties */
+.carte-equipes { background: var(--gris-1); border-radius: 32px; padding: 20px 20px 16px; margin-top: 6px; }
+.carte-equipes p { margin: 0 0 4px; color: var(--texte-2); font-size: 14px; }
+.carte-equipes strong { display: block; font-size: 26px; letter-spacing: -0.04em; margin-bottom: 14px; }

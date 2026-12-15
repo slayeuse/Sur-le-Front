@@ -3,12 +3,23 @@
 Jeu de devinettes « mot sur le front » en PWA, pour iPhone (Safari puis écran d'accueil).
 HTML/CSS/JS vanilla, aucun backend, aucune dépendance, aucune étape de build.
 
-10 paquets intégrés (Nourriture, Personnalités connues, Personnalités françaises, Films cultes,
-Dessins animés, Mèmes, Vibes 90s/00s, Chanteurs internationaux, Pays et villes, Jeux vidéo),
-plus le paquet « Mélange » qui pioche dans tous les paquets, y compris les paquets perso.
+32 paquets intégrés, rangés en catégories sur l'accueil :
 
-Les mots sont remélangés avant chaque manche, et aucun mot ne revient tant que le paquet
-n'a pas été entièrement joué (pendant la même session).
+- **Écrans** : Films cultes, Répliques de films, Séries, Dessins animés, Anime, Émissions télé, Méchants iconiques
+- **Musique** : Chanteurs internationaux, Artistes pop, Chansons pop
+- **Célébrités** : Personnalités connues, Personnalités françaises, Icônes et légendes, Influenceurs français
+- **Pop et délire** : Mèmes, Red flags, Super-pouvoirs nuls, Pop culture, Vibes 90s/00s, Jeux vidéo
+- **Monde** : Nourriture, Pays et villes, Monuments, Animaux, Marques
+- **À mimer** : Mimes à faire, Objets du quotidien, Expressions françaises
+- **Tabou express** : Nourriture, Objets du quotidien, Monuments, Films et séries. Sous chaque mot s'affichent
+  3 mots interdits, que les autres ne doivent pas dire pour le faire deviner.
+
+Le paquet « Mélange » pioche dans tous les paquets classiques et les paquets perso (pas dans le Tabou express).
+Les mots sont remélangés avant chaque manche, et aucun mot ne revient tant que le paquet n'a pas été
+entièrement joué (pendant la même session).
+
+L'app a une barre d'onglets en bas (Jouer, Mes paquets, Parties, Réglages). La fiche d'un paquet monte
+du bas de l'écran ; on la ferme avec la croix, en touchant le fond, ou en la faisant glisser vers le bas.
 
 ## Arborescence
 
@@ -40,11 +51,13 @@ sur-le-front/
 
 ## Ajouter un paquet plus tard
 
-Dans `js/decks.js`, ajouter un objet au tableau `DECKS` :
+Dans `js/decks.js`, ajouter un objet au tableau `DECKS` (avec `groupe` = l'id d'une catégorie de `GROUPES`) :
 
 ```js
-{ id: 'cinema', nom: 'Cinéma', emoji: '🎬', couleur: '#ef3b55', description: '…', mots: ['Titanic', …] },
+{ id: 'cinema', nom: 'Cinéma', emoji: '🎬', couleur: '#ee5d5b', groupe: 'ecrans', description: '…', mots: ['Titanic', …] },
 ```
+
+Pour un paquet Tabou express : `groupe: 'tabou', tabou: true` et `interdits: { 'Titanic': ['bateau', 'iceberg', 'naufrage'], … }`.
 
 Rien d'autre à modifier. Penser à changer `VERSION` dans `sw.js` pour que les téléphones voient la mise à jour.
 
