@@ -2,7 +2,7 @@
 // Pour renommer l'app : changer APP_NAME ici, puis "name"/"short_name" dans manifest.json
 // et le <title> / apple-mobile-web-app-title dans index.html (lus par iOS avant le JS).
 export const APP_NAME = 'Sur le Front';
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 
 // Paramètres de détection des gestes (voir capteurs.js)
 export const GESTES = {

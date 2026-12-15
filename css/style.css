@@ -718,8 +718,10 @@ html { min-height: calc(100% + env(safe-area-inset-top)); }
 .tel-ecran.orange { background: var(--orange); }
 .tel.bas { animation: penche-bas 2.4s ease-in-out infinite; }
 .tel.haut { animation: penche-haut 2.4s ease-in-out infinite; }
-@keyframes penche-bas { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: rotateX(48deg) translateY(16px); } 100% { transform: rotateX(0); } }
-@keyframes penche-haut { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: rotateX(-48deg) translateY(-16px); } 100% { transform: rotateX(0); } }
+/* Écran vers le sol : le haut du téléphone avance vers nous et l'écran regarde en bas (rotateX négatif).
+   Écran vers le plafond : le haut du téléphone part en arrière et l'écran regarde en haut (rotateX positif). */
+@keyframes penche-bas { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: translateY(18px) rotateX(-50deg); } 100% { transform: rotateX(0); } }
+@keyframes penche-haut { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: translateY(-18px) rotateX(50deg); } 100% { transform: rotateX(0); } }
 .tuto-etiquette { position: absolute; bottom: 40px; transform: rotate(-4deg); background: #fff; color: #000; border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; }
 .tuto-fleche { position: absolute; bottom: 22px; width: 44px; height: 44px; color: #fff; animation: rebondit 1.2s ease-in-out infinite; }
 .tuto-fleche.haut { top: 22px; bottom: auto; transform: rotate(180deg); animation-name: rebondit-haut; }
