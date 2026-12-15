@@ -11,7 +11,7 @@ import {
   flux, DetecteurGestes, permissionNecessaire, demanderPermission, capteursExistent,
   MESSAGE_REFUS, rotationPourGravite,
 } from './capteurs.js';
-import { Manche, Pioche, couleurTexte } from './jeu.js';
+import { Manche, Pioche, couleurTexte, infosEcran } from './jeu.js';
 import { Enregistreur, videoPossible, partagerVideo, telechargerVideo } from './video.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -812,6 +812,7 @@ function ouvrirReglages() {
   $('#reg-seuil-val').textContent = r.seuil + '°';
   $('#reg-tactile').checked = r.tactile;
   $('#reg-version').textContent = `${APP_NAME} · version ${APP_VERSION}`;
+  $('#reg-diag').textContent = infosEcran();
 
   afficher('reglages');
 }

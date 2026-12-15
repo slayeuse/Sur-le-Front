@@ -363,7 +363,7 @@ input[type="text"]:focus, textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
   --encre: #fff;
   --marge: max(16px, var(--sa-t), var(--sa-b), var(--sa-l), var(--sa-r));
   position: absolute; left: 50%; top: 50%;
-  width: 100vw; height: 100vh; margin: 0;
+  width: 100%; height: 100%; margin: 0;
   transform: translate(-50%, -50%) rotate(var(--rot));
   transform-origin: 50% 50%;
   background: var(--fond); color: var(--encre);
@@ -611,3 +611,14 @@ input[type="text"]:focus, textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
 .carte-equipes { background: var(--gris-1); border-radius: 32px; padding: 20px 20px 16px; margin-top: 6px; }
 .carte-equipes p { margin: 0 0 4px; color: var(--texte-2); font-size: 14px; }
 .carte-equipes strong { display: block; font-size: 26px; letter-spacing: -0.04em; margin-bottom: 14px; }
+
+/* ---------- iOS 26+ : bande noire en bas dans l'app installée ----------
+   La page est remontée sous la barre d'état mais garde la hauteur « écran − barre d'état » :
+   il manque une bande en bas. On rallonge le document, et l'écran de jeu prend toute la hauteur
+   (en app installée, l'unité vh couvre tout l'écran, zones de sécurité comprises). */
+html { min-height: calc(100% + env(safe-area-inset-top)); }
+@media (display-mode: standalone) {
+  #ecran-jeu { bottom: auto; height: 100vh; height: max(100%, 100vh); }
+  @supports (height: 100lvh) { #ecran-jeu { height: max(100%, 100vh, 100lvh); } }
+}
+.diag { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--gris-3); -webkit-user-select: text; user-select: text; }
