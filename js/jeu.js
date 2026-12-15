@@ -1,7 +1,7 @@
 // Moteur d'une manche : préparation, compte à rebours + calibration, mots, gestes, chrono, fin.
 
 import { flux, DetecteurGestes, rotationPourGravite } from './capteurs.js';
-import { sons } from './audio.js';
+import { sons, musique } from './audio.js';
 import { lireVus, ecrireVus } from './stockage.js';
 
 // ---------- Pioche : pas deux fois le même mot avant épuisement du paquet ----------
@@ -26,9 +26,12 @@ export function melanger(tab) {
 }
 
 export class Pioche {
-  constructor(paquet) {
+  constructor(paquet, masques = []) {
     this.id = paquet.id;
-    this.mots = [...paquet.mots];
+    // Les mots masqués ne sortent plus (sauf s'il ne restait presque plus rien)
+    const caches = new Set(masques.map(m => m.toLowerCase()));
+    const visibles = paquet.mots.filter(m => !caches.has(m.toLowerCase()));
+    this.mots = visibles.length >= 5 ? visibles : [...paquet.mots];
     const ensemble = new Set(this.mots);
     this.vus = new Set(lireVus(this.id).filter(m => ensemble.has(m)));
     this.file = melanger(this.mots.filter(m => !this.vus.has(m)));
@@ -110,6 +113,19 @@ export function infosEcran() {
     ` · vv ${vv ? Math.round(vv.height) + '+' + Math.round(vv.offsetTop) : '—'} · zones ${haut}/${bas} · app ${appInstallee() ? 'oui' : 'non'}`;
 }
 
+// ---------- Variantes de jeu ----------
+export const VARIANTES = {
+  classique: { nom: 'Classique', aide: 'Le plus de mots possible avant la fin du chrono.' },
+  survie: { nom: 'Survie', aide: 'Chaque mot passé enlève 5 secondes au chrono.' },
+  sprint: { nom: 'Sprint final', aide: 'Les mots trouvés dans les 10 dernières secondes valent double.' },
+  mime: { nom: 'Mime', aide: 'Interdit de parler : les autres ne peuvent que mimer.' },
+};
+
+// Score d'une manche : +1 par mot trouvé (+2 en sprint final), −1 par buzz (Tabou express)
+export function calculerScore(resultats) {
+  return resultats.reduce((s, r) => s + (r.statut === 'trouve' ? (r.double ? 2 : 1) : r.statut === 'buzz' ? -1 : 0), 0);
+}
+
 const reduireMouvements = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- Une manche ----------
@@ -137,9 +153,12 @@ export class Manche {
       pause: this.ecran.querySelector('.pause'),
       interdits: this.ecran.querySelector('.interdits'),
       mode: this.ecran.querySelector('.etiquette-mode'),
+      buzz: this.ecran.querySelector('.btn-buzz'),
     };
     // Tabou express : chaque mot a 3 mots interdits que les autres ne doivent pas dire
     this.tabou = !!this.paquet.tabou;
+    this.variante = VARIANTES[this.variante] ? this.variante : 'classique';
+    this.sprintActif = false;
     this.phase = 'arret';
     this.resultats = [];
     this.motCourant = null;
@@ -183,7 +202,17 @@ export class Manche {
     // Couleur du paquet pour l'écran du mot (texte noir ou blanc selon la clarté)
     this.el.pivot.style.setProperty('--c', this.paquet.couleur);
     this.el.pivot.style.setProperty('--ct', couleurTexte(this.paquet.couleur));
-    this.el.mode.hidden = !this.tabou;
+    // Étiquette en haut : mode et variante
+    const etiquettes = [];
+    if (this.tabou) etiquettes.push('Tabou express');
+    if (this.variante === 'survie') etiquettes.push('Survie · passer = −5 s');
+    if (this.variante === 'sprint') etiquettes.push('Sprint final');
+    if (this.variante === 'mime') etiquettes.push('Mime · sans parler');
+    this.el.mode.textContent = etiquettes.join(' · ');
+    this.el.mode.hidden = !etiquettes.length;
+    this.el.mode.classList.remove('chaud');
+    // Tabou express : bouton « Buzz » pour les autres joueurs
+    this.el.pivot.classList.toggle('avec-buzz', this.tabou);
     this.appliquerRotation(0, true);
     this.preparation();
   }
@@ -193,7 +222,12 @@ export class Manche {
     this.etatVisuel('prep');
     this.el.chrono.textContent = this.duree;
     this.el.chrono.classList.remove('urgent');
-    this.afficherMot('Sur le front !', 'En paysage, écran vers les autres.\nÇa démarre tout seul. Ou touche l\'écran.');
+    const consigne = {
+      mime: '\nMime : les autres miment, sans un mot.',
+      survie: '\nSurvie : chaque mot passé coûte 5 secondes.',
+      sprint: '\nSprint final : les 10 dernières secondes comptent double.',
+    }[this.variante] || '';
+    this.afficherMot('Sur le front !', 'En paysage, écran vers les autres.\nÇa démarre tout seul. Ou touche l\'écran.' + consigne);
   }
 
   decompte() {
@@ -232,6 +266,7 @@ export class Manche {
       this.ecran.classList.remove('sans-tactile');
     }
     sons.go();
+    if (this.musique) musique.demarrer();
     this.enreg({ decompte: null });
     this.phase = 'jeu';
     this.tDernier = performance.now();
@@ -249,6 +284,18 @@ export class Manche {
         this.el.chrono.textContent = s;
         this.el.chrono.classList.toggle('urgent', s <= 5);
         if (s <= 5 && s > 0 && this.dernierTic !== s) { this.dernierTic = s; sons.tic(); }
+      }
+      // 10 dernières secondes : la musique accélère, le sprint final commence
+      if (this.restantMs <= 10000 && !this.dernieresSecondes) {
+        this.dernieresSecondes = true;
+        if (this.musique) musique.accelerer();
+        if (this.variante === 'sprint') {
+          this.sprintActif = true;
+          this.el.mode.textContent = 'Points ×2 !';
+          this.el.mode.hidden = false;
+          this.el.mode.classList.add('chaud');
+          sons.go();
+        }
       }
       this.enreg({ restant: this.restantMs / 1000 });
       if (this.restantMs <= 0) return this.terminer();
@@ -273,15 +320,23 @@ export class Manche {
 
   geste(type, source) {
     if (this.phase !== 'jeu' || !this.motCourant) return;
-    this.resultats.push({ mot: this.motCourant, statut: type });
+    const r = { mot: this.motCourant, statut: type };
+    let texte = type === 'trouve' ? 'Trouvé !' : type === 'buzz' ? 'Buzz ! −1' : 'Passe';
+    if (type === 'trouve' && this.sprintActif) { r.double = true; texte = 'Trouvé ! ×2'; }
+    if (type === 'passe' && this.variante === 'survie') {
+      this.restantMs = Math.max(0, this.restantMs - 5000);
+      texte = 'Passe −5 s';
+      this.el.chrono.classList.remove('malus'); void this.el.chrono.offsetWidth; this.el.chrono.classList.add('malus');
+    }
+    this.resultats.push(r);
     this.motCourant = null;
     this.phase = 'retour';
-    type === 'trouve' ? sons.trouve() : sons.passe();
+    if (type === 'trouve') sons.trouve(); else if (type === 'buzz') sons.buzz(); else sons.passe();
     this.etatVisuel(type);
-    this.afficherMot(type === 'trouve' ? 'Trouvé !' : 'Passe', '');
+    this.afficherMot(texte, '');
     if (this.enregistreur) this.enregistreur.bandeau(type);
     const debut = performance.now();
-    if (source !== 'capteur' || !this.detecteur.actif) {
+    if (source !== 'capteur' || !this.detecteur.actif || type === 'buzz') {
       // Geste tactile/clavier : pas besoin de revenir au neutre
       this.detecteur.attendreNeutre();
       this.timers.push(setTimeout(() => {
@@ -399,6 +454,7 @@ export class Manche {
     }
     this.phase = 'pause';
     this.el.pause.hidden = false;
+    musique.arreter();
   }
 
   reprendre() {
@@ -406,6 +462,7 @@ export class Manche {
     if (this.phase === 'prep') { this.preparation(); return; }
     if (this.phase !== 'pause') return;
     this.tDernier = performance.now();
+    if (this.musique) { musique.demarrer(); if (this.dernieresSecondes) musique.accelerer(); }
     if (this.phasePrecedente === 'retour' || !this.motCourant) {
       this.detecteur.armer();
       this.motSuivant();
@@ -434,6 +491,7 @@ export class Manche {
     this.motCourant = null;
     this.phase = 'fin';
     this.el.chrono.textContent = '0';
+    musique.arreter();
     sons.fin();
     this.etatVisuel('fin');
     this.afficherMot('Temps écoulé !', '');
@@ -446,7 +504,7 @@ export class Manche {
     });
     this.timers.push(setTimeout(() => {
       this.nettoyer(false);
-      this.onFin({ resultats: this.resultats, video: promesseVideo, avecVideo: !!this.videoActive });
+      this.onFin({ resultats: this.resultats, video: promesseVideo, avecVideo: !!this.videoActive, variante: this.variante });
     }, 1500));
   }
 
@@ -457,6 +515,7 @@ export class Manche {
     this.timers = [];
     if (this.desabonner) this.desabonner();
     this.desabonner = null;
+    musique.arreter();
     document.removeEventListener('keydown', this._clavier);
     this.ecran.removeEventListener('pointerdown', this._toucher);
     window.removeEventListener('resize', this._redim);

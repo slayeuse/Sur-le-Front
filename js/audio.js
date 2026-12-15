@@ -108,4 +108,96 @@ export const sons = {
       note({ freq: f, type: 'sine', debut: 0.55, duree: 1.2, volume: 0.15 }));
   },
   clic() { note({ freq: 800, type: 'sine', duree: 0.05, volume: 0.12 }); },
+  // Buzz du Tabou express : grosse sonnerie désagréable
+  buzz() {
+    note({ freq: 110, type: 'sawtooth', duree: 0.55, volume: 0.35, filtre: 1400 });
+    note({ freq: 116, type: 'square', duree: 0.55, volume: 0.2, filtre: 1200 });
+    note({ freq: 220, type: 'sawtooth', duree: 0.4, volume: 0.12, filtre: 2000 });
+  },
+  // Roue des catégories : petit « clac » à chaque pilule qui passe
+  cran() { note({ freq: 1800, type: 'triangle', duree: 0.03, volume: 0.12 }); },
+};
+
+// ---------- Musique de tension (générée, en boucle) ----------
+// Grosse caisse + charleston + basse sur 4 temps. Accélère sur les 10 dernières secondes.
+// Volume volontairement bas pour laisser entendre les « ding » et les voix.
+let bruit = null;
+function tamponBruit(c) {
+  if (bruit) return bruit;
+  bruit = c.createBuffer(1, c.sampleRate * 0.2, c.sampleRate);
+  const d = bruit.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return bruit;
+}
+
+function grosseCaisse(c, t, sortie) {
+  const o = c.createOscillator(), g = c.createGain();
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.9, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.connect(g); g.connect(sortie);
+  o.start(t); o.stop(t + 0.25);
+}
+
+function charleston(c, t, sortie, vol) {
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = tamponBruit(c);
+  f.type = 'highpass'; f.frequency.value = 7000;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  s.connect(f); f.connect(g); g.connect(sortie);
+  s.start(t); s.stop(t + 0.06);
+}
+
+function basse(c, t, freq, duree, sortie) {
+  const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+  o.type = 'sawtooth'; o.frequency.value = freq;
+  f.type = 'lowpass'; f.frequency.value = 420;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+  o.connect(f); f.connect(g); g.connect(sortie);
+  o.start(t); o.stop(t + duree + 0.02);
+}
+
+const LIGNE_BASSE = [55, 55, 65.4, 55, 73.4, 55, 65.4, 49];
+
+export const musique = {
+  minuteur: null, prochain: 0, pas: 0, tempo: 116, sortie: null,
+  demarrer() {
+    const c = contexte();
+    if (!c || !actif || this.minuteur) return;
+    if (c.state !== 'running') c.resume().catch(() => {});
+    this.sortie = c.createGain();
+    this.sortie.gain.value = 0.22;
+    this.sortie.connect(maitre);
+    this.tempo = 116;
+    this.prochain = c.currentTime + 0.05;
+    // Programmation en avance (technique du « lookahead ») pour un rythme régulier
+    this.minuteur = setInterval(() => {
+      while (this.prochain < c.currentTime + 0.15) {
+        const croche = 60 / this.tempo / 2;
+        const temps = this.pas % 2 === 0;
+        if (temps && (this.pas % 4 === 0 || this.tempo > 130)) grosseCaisse(c, this.prochain, this.sortie);
+        charleston(c, this.prochain, this.sortie, temps ? 0.12 : 0.22);
+        if (temps) basse(c, this.prochain, LIGNE_BASSE[(this.pas / 2) % LIGNE_BASSE.length] * (this.tempo > 130 ? 2 : 1), croche * 1.6, this.sortie);
+        this.prochain += croche;
+        this.pas++;
+      }
+    }, 25);
+  },
+  accelerer() { this.tempo = 150; },
+  arreter() {
+    clearInterval(this.minuteur);
+    this.minuteur = null;
+    this.pas = 0;
+    if (this.sortie && ctx) {
+      const s = this.sortie;
+      s.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      setTimeout(() => { try { s.disconnect(); } catch { /* rien */ } }, 400);
+    }
+    this.sortie = null;
+  },
 };

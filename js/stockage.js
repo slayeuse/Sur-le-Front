@@ -46,6 +46,9 @@ export const REGLAGES_DEFAUT = {
   tactile: true,
   son: true,
   video: false,
+  musique: true,          // musique de tension pendant la manche
+  variante: 'classique',  // classique | survie | sprint | mime
+  memoriserVus: true,     // ne pas revoir les mêmes mots d'une soirée à l'autre
 };
 
 export function lireReglages() {
@@ -125,12 +128,61 @@ export function majHistorique(id, champs) {
 export function lirePartieEquipes() { return lire('equipes', null); }
 export function ecrirePartieEquipes(p) { p ? ecrire('equipes', p) : supprimer('equipes'); }
 
-// ---------- Mots déjà vus (durée de la session uniquement) ----------
+// ---------- Mots déjà vus ----------
+// Mémorisés dans localStorage (d'une soirée à l'autre) ou seulement pour la session.
+let zoneVus = 'local';
+export function setMemoireVus(persistant) { zoneVus = persistant ? 'local' : 'session'; }
 export function lireVus(idPaquet) {
-  const v = lire('vus:' + idPaquet, [], 'session');
+  const v = lire('vus:' + idPaquet, [], zoneVus);
   return Array.isArray(v) ? v : [];
 }
-export function ecrireVus(idPaquet, liste) { ecrire('vus:' + idPaquet, liste, 'session'); }
+export function ecrireVus(idPaquet, liste) { ecrire('vus:' + idPaquet, liste, zoneVus); }
+export function effacerVus() {
+  for (const k of [...memoire.keys()]) if (k.includes('vus:')) memoire.delete(k);
+  for (const st of [safe(() => localStorage), safe(() => sessionStorage)]) {
+    if (!st) continue;
+    try { Object.keys(st).filter(k => k.startsWith(PREFIXE + 'vus:')).forEach(k => st.removeItem(k)); } catch { /* rien */ }
+  }
+}
+
+// ---------- Mots masqués (« ne plus me montrer ce mot ») ----------
+export function lireMasques() { const m = lire('masques', []); return Array.isArray(m) ? m : []; }
+export function ecrireMasques(liste) { ecrire('masques', liste); }
+
+// ---------- Records par paquet : { idPaquet: { score, date } } ----------
+export function lireRecords() { const r = lire('records', {}); return r && typeof r === 'object' ? r : {}; }
+export function ecrireRecords(r) { ecrire('records', r); }
+
+// ---------- Statistiques par mot : { mot: [fois joué, fois trouvé] } ----------
+export function lireStatsMots() { const r = lire('statsMots', {}); return r && typeof r === 'object' ? r : {}; }
+export function ajouterStatsMots(resultats) {
+  const st = lireStatsMots();
+  for (const r of resultats) {
+    const e = st[r.mot] || [0, 0];
+    e[0]++; if (r.statut === 'trouve') e[1]++;
+    st[r.mot] = e;
+  }
+  // On garde les 1500 mots les plus joués pour ne pas remplir le stockage
+  const cles = Object.keys(st);
+  if (cles.length > 1500) cles.sort((a, b) => st[a][0] - st[b][0]).slice(0, cles.length - 1500).forEach(k => delete st[k]);
+  ecrire('statsMots', st);
+}
+
+// ---------- Victoires en mode équipes ----------
+export function lireVictoires() { const v = lire('victoires', []); return Array.isArray(v) ? v : []; }
+export function ajouterVictoire(noms) {
+  const v = lireVictoires();
+  v.unshift({ noms, date: new Date().toISOString() });
+  ecrire('victoires', v.slice(0, 200));
+}
+
+// ---------- Mots mis de côté pour un futur paquet ----------
+export function lireAttente() { const a = lire('attente', []); return Array.isArray(a) ? a : []; }
+export function ecrireAttente(liste) { ecrire('attente', liste.slice(0, 500)); }
+
+// ---------- Tuto vu ----------
+export function lireTutoVu() { return lire('tutoVu', false); }
+export function ecrireTutoVu(v) { ecrire('tutoVu', v); }
 
 // ---------- Tout effacer ----------
 export function effacerTout() {

@@ -11,7 +11,7 @@ import {
   flux, DetecteurGestes, permissionNecessaire, demanderPermission, capteursExistent,
   MESSAGE_REFUS, rotationPourGravite,
 } from './capteurs.js';
-import { Manche, Pioche, couleurTexte, infosEcran } from './jeu.js';
+import { Manche, Pioche, couleurTexte, infosEcran, VARIANTES, calculerScore } from './jeu.js';
 import { Enregistreur, videoPossible, partagerVideo, telechargerVideo } from './video.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -133,10 +133,14 @@ function toast(msg, ms = 2600) {
 }
 
 // Fenêtre de dialogue (remplace alert/confirm, mal adaptés à une app plein écran)
-function modale(titre, texte, boutons = [{ id: 'ok', label: 'OK', style: 'principal' }]) {
+function modale(titre, texte, boutons = [{ id: 'ok', label: 'OK', style: 'principal' }], contenu = null) {
   return new Promise(resolve => {
     $('#modale-titre').textContent = titre;
     $('#modale-texte').textContent = texte;
+    $('#modale-texte').hidden = !texte;
+    const zc = $('#modale-contenu');
+    zc.innerHTML = '';
+    if (contenu) zc.appendChild(contenu);
     const zone = $('#modale-actions');
     zone.innerHTML = '';
     boutons.forEach(b => {
@@ -179,9 +183,12 @@ function nomGroupe(id) {
 function piochePour(paquet) {
   // On recrée la pioche si le paquet a changé (modification d'un paquet perso)
   const cle = paquet.id;
+  const masques = stock.lireMasques();
+  const signature = paquet.mots.length + '|' + masques.length;
   let p = etat.pioches.get(cle);
-  if (!p || p.mots.length !== paquet.mots.length) {
-    p = new Pioche(paquet);
+  if (!p || p.signature !== signature) {
+    p = new Pioche(paquet, masques);
+    p.signature = signature;
     etat.pioches.set(cle, p);
   }
   p.remelanger(); // nouveau mélange à chaque manche
@@ -273,6 +280,10 @@ function rendreSections() {
       liste.className = 'liste-pilules';
       liste.style.marginTop = '14px';
       liste.appendChild(pilulePaquet({ ...m, nom: 'Mélange' }));
+      const roue = pilule({ nom: 'La roue', info: '', classe: 'roue anim', data: { action: 'ouvrir-roue' } });
+      roue.querySelector('.pilule-info').innerHTML = '<svg aria-hidden="true"><use href="#i-roue"/></svg>';
+      roue.style.setProperty('--i', rangCascade++);
+      liste.appendChild(roue);
       zone.appendChild(liste);
     }
     for (const g of GROUPES.filter(x => !x.tabou)) {
@@ -319,6 +330,12 @@ function rendreMesPaquets() {
   liste.innerHTML = '';
   rangCascade = 0;
   perso.forEach(p => liste.appendChild(pilulePaquet(p)));
+  const attente = stock.lireAttente();
+  const za = $('#attente');
+  za.innerHTML = attente.length ? `<div class="attente"><p>Mots de côté (${attente.length})</p>
+      <div class="puces-mots">${attente.map(m => `<span>${echapper(m)}</span>`).join('')}</div>
+      <button class="btn blanc" data-action="paquet-attente">Créer un paquet avec ces mots</button>
+      <button class="btn texte-seul" data-action="vider-attente">Vider</button></div>` : '';
   $('#mes-paquets-vide').textContent = perso.length
     ? 'Touche un paquet pour le jouer, le modifier ou le partager.'
     : 'Crée tes propres paquets (10 mots minimum), puis partage-les par lien ou en fichier.';
@@ -335,6 +352,7 @@ function rendreParties() {
     zone.innerHTML = `<div class="carte-equipes"><p>Entre amis</p><strong>Jouer en équipes</strong>
       <button class="btn blanc" data-action="nouvelle-partie-equipes">Créer une partie</button></div>`;
   }
+  rendreStats();
   const h = stock.lireHistorique();
   const ul = $('#reg-historique');
   ul.innerHTML = h.length ? '' : '<li class="vide note">Aucune partie pour le moment.</li>';
@@ -349,6 +367,163 @@ function rendreParties() {
     li.style.setProperty('--i', k);
     ul.appendChild(li);
   });
+}
+
+function rendreStats() {
+  const zone = $('#parties-stats');
+  const h = stock.lireHistorique();
+  if (!h.length) { zone.innerHTML = ''; return; }
+  const st = stock.lireStatsMots();
+  const totalTrouves = Object.values(st).reduce((s, e) => s + e[1], 0);
+  const records = stock.lireRecords();
+  const tous = tousLesPaquets();
+  const lignesRecords = Object.entries(records)
+    .map(([id, r]) => ({ p: id === MELANGE_ID ? { nom: 'Mélange', couleur: '#ffffff' } : tous.find(x => x.id === id), r }))
+    .filter(x => x.p && x.r && x.r.score > 0)
+    .sort((a, b) => b.r.score - a.r.score).slice(0, 5);
+  const passes = Object.entries(st).filter(([, e]) => e[0] >= 2 && e[0] - e[1] >= 2)
+    .sort((a, b) => (b[1][0] - b[1][1]) - (a[1][0] - a[1][1])).slice(0, 8);
+  const victoires = {};
+  stock.lireVictoires().forEach(v => v.noms.forEach(n => { victoires[n] = (victoires[n] || 0) + 1; }));
+  const meilleure = Object.entries(victoires).sort((a, b) => b[1] - a[1])[0];
+
+  zone.innerHTML = `<p class="etiquette">Records</p>
+    <div class="stats-grille">
+      <div class="stat"><strong>${h.length}</strong><span>${h.length > 1 ? 'manches jouées' : 'manche jouée'}</span></div>
+      <div class="stat"><strong>${totalTrouves}</strong><span>mots trouvés</span></div>
+    </div>`;
+  if (meilleure) {
+    zone.insertAdjacentHTML('beforeend', `<div class="stat" style="margin-top:7px"><strong>${echapper(meilleure[0])}</strong><span>équipe la plus forte · ${pluriel(meilleure[1], 'victoire')}</span></div>`);
+  }
+  if (lignesRecords.length) {
+    const l = document.createElement('div');
+    l.className = 'liste-pilules';
+    l.style.marginTop = '7px';
+    lignesRecords.forEach(({ p, r }) => l.appendChild(pilule({ nom: p.nom, info: String(r.score), sousInfo: 'record', couleur: p.couleur, balise: 'div' })));
+    zone.appendChild(l);
+  }
+  if (passes.length) {
+    zone.insertAdjacentHTML('beforeend', `<p class="etiquette">Les mots qui vous résistent</p>
+      <div class="puces-mots">${passes.map(([m, e]) => `<span>${echapper(m)}<small>${e[0] - e[1]}/${e[0]}</small></span>`).join('')}</div>`);
+  }
+}
+
+// ============================================================
+// ROUE DES CATÉGORIES : des pilules qui défilent puis ralentissent
+// ============================================================
+const PAS_ROUE = 66;      // hauteur d'une pilule (58) + écart (8)
+const CENTRE_ROUE = 103;  // position de la pilule sous le repère
+const roue = { liste: [], index: 0, tourne: false, choisi: null };
+
+function preparerRoue() {
+  const avecTabou = $('#roue-tabou').checked;
+  const base = tousLesPaquets().filter(p => avecTabou || !p.tabou);
+  // Ordre mélangé, répété pour pouvoir défiler longtemps
+  const ordre = [...base];
+  for (let i = ordre.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ordre[i], ordre[j]] = [ordre[j], ordre[i]]; }
+  roue.liste = ordre;
+  const bande = $('#roue-bande');
+  bande.innerHTML = '';
+  const copies = Math.max(6, Math.ceil(60 / ordre.length) + 2);
+  for (let c = 0; c < copies; c++) {
+    ordre.forEach(pq => bande.appendChild(pilule({
+      nom: pq.nom, info: pq.tabou ? 'Tabou' : String(pq.mots.length), couleur: pq.couleur, balise: 'div',
+    })));
+  }
+  roue.index = 0;
+  bande.style.transition = 'none';
+  bande.style.transform = `translateY(${CENTRE_ROUE}px)`;
+  roue.choisi = null;
+  $('#roue-resultat').textContent = '';
+  $('#btn-roue-jouer').hidden = true;
+  $('#btn-tourner').textContent = 'Tourner';
+}
+
+function ouvrirRoue() {
+  afficher('roue');
+  preparerRoue();
+}
+
+function tournerRoue() {
+  if (roue.tourne || !roue.liste.length) return;
+  audio.debloquer();
+  const L = roue.liste.length;
+  const bande = $('#roue-bande');
+  // On repart d'une position équivalente dans la première copie
+  roue.index = roue.index % L;
+  bande.style.transition = 'none';
+  bande.style.transform = `translateY(${CENTRE_ROUE - roue.index * PAS_ROUE}px)`;
+  void bande.offsetWidth;
+  const tours = Math.max(2, Math.ceil(30 / L));
+  const fin = Math.min(roue.index + tours * L + Math.floor(Math.random() * L), bande.children.length - 3);
+  const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duree = reduit ? 300 : 3600;
+  roue.tourne = true;
+  $('#roue-resultat').textContent = '';
+  $('#roue-resultat').classList.remove('vu');
+  $('#btn-roue-jouer').hidden = true;
+  bande.style.transition = `transform ${duree}ms cubic-bezier(0.12, 0.72, 0.12, 1)`;
+  bande.style.transform = `translateY(${CENTRE_ROUE - fin * PAS_ROUE}px)`;
+  // Un « clac » à chaque pilule qui passe sous le repère
+  let dernier = roue.index;
+  const suivre = () => {
+    if (!roue.tourne) return;
+    const m = new DOMMatrixReadOnly(getComputedStyle(bande).transform);
+    const i = Math.round((CENTRE_ROUE - m.m42) / PAS_ROUE);
+    if (i !== dernier) { dernier = i; sons.cran(); }
+    requestAnimationFrame(suivre);
+  };
+  if (!reduit) requestAnimationFrame(suivre);
+  setTimeout(() => {
+    roue.tourne = false;
+    roue.index = fin;
+    const pq = roue.liste[fin % L];
+    roue.choisi = pq;
+    sons.go();
+    const r = $('#roue-resultat');
+    r.textContent = `Ce sera : ${pq.nom}`;
+    void r.offsetWidth; r.classList.add('vu');
+    $('#btn-roue-jouer').hidden = false;
+    $('#btn-roue-jouer').textContent = `Jouer : ${pq.nom}`;
+    $('#btn-tourner').textContent = 'Relancer';
+  }, duree + 60);
+}
+
+// ============================================================
+// TUTO (premier lancement)
+// ============================================================
+function ouvrirTuto() {
+  afficher('tuto');
+  $('#tuto-pages').scrollLeft = 0;
+  majTuto();
+}
+
+function pageTuto() {
+  const pages = $('#tuto-pages');
+  return Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
+}
+
+function majTuto() {
+  const k = pageTuto();
+  $$('#tuto-points i').forEach((p, i) => p.classList.toggle('actif', i === k));
+  $('#tuto-suivant').textContent = k >= 2 ? "C'est parti" : 'Suivant';
+}
+
+function suivantTuto() {
+  const k = pageTuto();
+  if (k >= 2) return finTuto();
+  const pages = $('#tuto-pages');
+  pages.scrollTo({ left: (k + 1) * pages.clientWidth, behavior: 'smooth' });
+}
+
+function finTuto() {
+  stock.ecrireTutoVu(true);
+  if (permissionNecessaire() && !stock.lireCapteursAutorises()) {
+    collage($('#collage-autorisation'), COLLAGE_ACCUEIL);
+    afficher('autorisation');
+  } else {
+    allerOnglet('accueil');
+  }
 }
 
 // ============================================================
@@ -382,6 +557,7 @@ function ouvrirPaquet(id) {
   } else tour.hidden = true;
 
   rendreSegmentsDuree($('#fiche-durees'));
+  rendreVariantes();
   const v = $('#fiche-video');
   const possible = videoPossible();
   v.checked = possible && etat.reglages.video;
@@ -444,6 +620,29 @@ function brancherGlisserFeuille() {
   });
 }
 
+function varianteEffective() {
+  const v = etat.reglages.variante;
+  // Le mime n'a pas de sens en Tabou express (il faut parler pour éviter les mots interdits)
+  if (etat.paquet && etat.paquet.tabou && v === 'mime') return 'classique';
+  return VARIANTES[v] ? v : 'classique';
+}
+
+function rendreVariantes() {
+  const zone = $('#fiche-variantes');
+  zone.innerHTML = '';
+  const actuelle = varianteEffective();
+  for (const [id, v] of Object.entries(VARIANTES)) {
+    if (id === 'mime' && etat.paquet && etat.paquet.tabou) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = id === 'sprint' ? 'Sprint' : v.nom;
+    b.dataset.variante = id;
+    b.classList.toggle('actif', id === actuelle);
+    zone.appendChild(b);
+  }
+  $('#fiche-variante-aide').textContent = VARIANTES[actuelle].aide;
+}
+
 function rendreSegmentsDuree(conteneur) {
   conteneur.innerHTML = '';
   DUREES.forEach(d => {
@@ -503,6 +702,8 @@ async function demarrerManche(paquet, pPermission) {
     pioche: piochePour(paquet),
     duree: etat.reglages.duree,
     reglages: etat.reglages,
+    variante: varianteEffective(),
+    musique: etat.reglages.musique && etat.reglages.son,
     enregistreur,
     ecran,
     onFin: res => finDeManche(paquet, res),
@@ -518,18 +719,22 @@ async function demarrerManche(paquet, pPermission) {
 // ============================================================
 // RÉCAP
 // ============================================================
-function finDeManche(paquet, { resultats, video, avecVideo }) {
+function finDeManche(paquet, { resultats, video, avecVideo, variante }) {
   eveil.desactiver();
   etat.manche = null;
-  const score = resultats.filter(r => r.statut === 'trouve').length;
+  const score = calculerScore(resultats);
+  stock.ajouterStatsMots(resultats);
+  const records = stock.lireRecords();
+  const ancienRecord = records[paquet.id] ? records[paquet.id].score : null;
   const enEquipes = etat.mode === 'equipes' && etat.partie && !etat.partie.termine;
   const equipe = enEquipes ? etat.partie.equipes[etat.partie.tour].nom : null;
   const historiqueId = Date.now().toString(36);
   stock.ajouterHistorique({
     id: historiqueId, date: new Date().toISOString(), paquet: paquet.nom, emoji: paquet.emoji,
     score, total: resultats.length, mode: enEquipes ? 'equipes' : 'libre', equipe,
+    paquetId: paquet.id, couleur: paquet.couleur, variante,
   });
-  etat.dernier = { resultats, paquet, historiqueId, score, equipe, enEquipes, cascade: true };
+  etat.dernier = { resultats, paquet, historiqueId, score, equipe, enEquipes, variante, ancienRecord, cascade: true };
   rendreRecap();
   etat.dernier.cascade = false;
   compterScore(score);
@@ -553,29 +758,57 @@ function finDeManche(paquet, { resultats, video, avecVideo }) {
 
 function rendreRecap() {
   const d = etat.dernier;
-  d.score = d.resultats.filter(r => r.statut === 'trouve').length;
-  $('#recap-sur').textContent = d.enEquipes ? `${d.equipe} · ${d.paquet.nom}` : d.paquet.nom;
+  d.score = calculerScore(d.resultats);
+  const nTrouves = d.resultats.filter(r => r.statut === 'trouve').length;
+  const nDoubles = d.resultats.filter(r => r.statut === 'trouve' && r.double).length;
+  const nBuzz = d.resultats.filter(r => r.statut === 'buzz').length;
+  const variante = d.variante && d.variante !== 'classique' ? ' · ' + VARIANTES[d.variante].nom : '';
+  $('#recap-sur').textContent = (d.enEquipes ? `${d.equipe} · ${d.paquet.nom}` : d.paquet.nom) + variante;
   $('#recap-score').textContent = d.score;
-  $('#recap-label').textContent = d.score > 1 ? 'mots trouvés' : 'mot trouvé';
+  $('#recap-label').textContent = Math.abs(d.score) > 1 ? 'points' : 'point';
+  const details = [pluriel(nTrouves, 'mot trouvé').replace('mot trouvés', 'mots trouvés')];
+  if (nDoubles) details.push(`${nDoubles} en sprint (×2)`);
+  if (nBuzz) details.push(`${pluriel(nBuzz, 'buzz').replace('buzzs', 'buzz')} (−${nBuzz})`);
+  $('#recap-detail').textContent = details.join(' · ');
+  $('#recap-detail').hidden = !nDoubles && !nBuzz;
+
+  // Record du paquet (recalculé si on corrige un mot)
+  const records = stock.lireRecords();
+  const record = d.score > 0 && (d.ancienRecord === null || d.score > d.ancienRecord);
+  if (record) records[d.paquet.id] = { score: d.score, date: new Date().toISOString() };
+  else if (d.ancienRecord !== null) records[d.paquet.id] = { ...(records[d.paquet.id] || {}), score: d.ancienRecord };
+  else delete records[d.paquet.id];
+  stock.ecrireRecords(records);
+  const badge = $('#recap-record');
+  badge.hidden = !record;
+  badge.textContent = d.ancienRecord === null ? 'Premier record !' : `Nouveau record ! (avant : ${d.ancienRecord})`;
   const liste = $('#recap-mots');
   liste.innerHTML = '';
   if (!d.resultats.length) {
     liste.innerHTML = '<li class="vide">Aucun mot joué.</li>';
   }
   let n = 0;
+  const masques = new Set(stock.lireMasques().map(m => m.toLowerCase()));
   d.resultats.forEach((r, i) => {
     const li = document.createElement('li');
-    const trouve = r.statut === 'trouve';
+    const trouve = r.statut === 'trouve', buzz = r.statut === 'buzz';
+    const masque = masques.has(r.mot.toLowerCase());
     const b = pilule({
       nom: r.mot,
-      info: trouve ? 'trouvé' : (r.fin ? 'fin du temps' : 'passé'),
+      info: trouve ? (r.double ? 'trouvé ×2' : 'trouvé') : buzz ? 'buzz −1' : (r.fin ? 'fin du temps' : 'passé'),
       couleur: trouve ? couleurPalette(n++) : '#1c1c1e',
-      classe: trouve ? '' : 'barree',
+      classe: (trouve ? '' : buzz ? 'buzz' : 'barree') + (masque ? ' masque' : ''),
       data: { index: i },
     });
-    b.setAttribute('aria-label', `${r.mot} : ${trouve ? 'trouvé' : 'passé'}. Toucher pour corriger.`);
-    if (d.cascade) { b.classList.add('anim'); b.style.setProperty('--i', i); }
-    li.appendChild(b);
+    b.setAttribute('aria-label', `${r.mot} : ${trouve ? 'trouvé' : buzz ? 'buzz' : 'passé'}. Toucher pour corriger.`);
+    const m = document.createElement('button');
+    m.type = 'button';
+    m.className = 'masquer' + (masque ? ' actif' : '');
+    m.dataset.masquer = r.mot;
+    m.setAttribute('aria-label', masque ? `Réafficher « ${r.mot} »` : `Ne plus montrer « ${r.mot} »`);
+    m.innerHTML = '<svg aria-hidden="true"><use href="#i-masquer"/></svg>';
+    if (d.cascade) { li.classList.add('anim'); li.style.setProperty('--i', i); }
+    li.append(b, m);
     liste.appendChild(li);
   });
   stock.majHistorique(d.historiqueId, { score: d.score });
@@ -604,9 +837,141 @@ function compterScore(fin) {
 function basculerMot(i) {
   const r = etat.dernier.resultats[i];
   if (!r) return;
-  r.statut = r.statut === 'trouve' ? 'passe' : 'trouve';
+  // trouvé → passé → (buzz en Tabou express) → trouvé
+  const cycle = etat.dernier.paquet.tabou ? ['trouve', 'passe', 'buzz'] : ['trouve', 'passe'];
+  r.statut = cycle[(cycle.indexOf(r.statut) + 1) % cycle.length];
   sons.clic();
   rendreRecap();
+  $('#recap-score').textContent = etat.dernier.score;
+}
+
+// « Ne plus me montrer ce mot »
+function basculerMasque(mot) {
+  const liste = stock.lireMasques();
+  const k = liste.findIndex(m => m.toLowerCase() === mot.toLowerCase());
+  if (k >= 0) { liste.splice(k, 1); toast(`« ${mot} » pourra ressortir`); }
+  else { liste.push(mot); toast(`« ${mot} » ne sortira plus`); }
+  stock.ecrireMasques(liste);
+  rendreRecap();
+  $('#recap-score').textContent = etat.dernier.score;
+}
+
+// ---------- Récap en image (format story 1080×1920) ----------
+async function partagerRecap() {
+  const d = etat.dernier;
+  if (!d) return;
+  const W = 1080, H = 1920;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const police = t => `700 ${t}px "Helvetica Neue", Helvetica, -apple-system, system-ui, sans-serif`;
+  const pil = (x, y, w, h, couleur) => {
+    const r = h / 2;
+    c.beginPath();
+    c.moveTo(x + r, y); c.lineTo(x + w - r, y);
+    c.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+    c.lineTo(x + r, y + h);
+    c.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+    c.closePath(); c.fillStyle = couleur; c.fill();
+  };
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+  c.textBaseline = 'middle';
+  c.fillStyle = '#fff'; c.font = police(54); c.textAlign = 'left';
+  c.fillText(APP_NAME, 90, 150);
+
+  // Pilule du paquet, inclinée
+  c.save();
+  c.translate(W / 2, 360); c.rotate(-6 * Math.PI / 180);
+  let t = 96; c.font = police(t);
+  while (c.measureText(d.paquet.nom).width > 820 && t > 48) { t -= 4; c.font = police(t); }
+  const lw = c.measureText(d.paquet.nom).width + 120;
+  pil(-lw / 2, -t * 0.85, lw, t * 1.7, d.paquet.couleur);
+  c.fillStyle = couleurTexte(d.paquet.couleur); c.textAlign = 'center';
+  c.fillText(d.paquet.nom, 0, 6);
+  c.restore();
+  c.textAlign = 'center';
+  if (d.enEquipes) { c.fillStyle = '#8e8e93'; c.font = police(48); c.fillText(d.equipe, W / 2, 530); }
+
+  // Score
+  c.fillStyle = '#fff'; c.font = police(380);
+  c.fillText(String(d.score), W / 2, 790);
+  c.fillStyle = '#8e8e93'; c.font = police(58);
+  c.fillText(Math.abs(d.score) > 1 ? 'points' : 'point', W / 2, 1010);
+  if (!$('#recap-record').hidden) {
+    c.save(); c.translate(W / 2 + 250, 600); c.rotate(8 * Math.PI / 180);
+    c.font = police(44); const bw = c.measureText('Record !').width + 70;
+    pil(-bw / 2, -40, bw, 80, '#f4e83c'); c.fillStyle = '#000'; c.fillText('Record !', 0, 3);
+    c.restore();
+  }
+
+  // Mots trouvés en pilules
+  const trouves = d.resultats.filter(r => r.statut === 'trouve').map(r => r.mot);
+  let x = 90, y = 1110, k = 0, places = 0;
+  c.font = police(44);
+  for (const mot of trouves) {
+    let texte = mot.length > 34 ? mot.slice(0, 32) + '…' : mot;
+    const w = Math.min(W - 180, c.measureText(texte).width + 64);
+    if (x + w > W - 90) { x = 90; y += 96; }
+    if (y > 1690) break;
+    pil(x, y, w, 80, PALETTE[k++ % PALETTE.length]);
+    c.fillStyle = '#000'; c.textAlign = 'center';
+    c.fillText(texte, x + w / 2, y + 42, w - 40);
+    x += w + 14; places++;
+  }
+  if (places < trouves.length) {
+    c.fillStyle = '#8e8e93'; c.font = police(40); c.textAlign = 'left';
+    c.fillText(`+ ${trouves.length - places} autres`, 90, Math.min(y + 130, 1790));
+  }
+  c.fillStyle = '#48484a'; c.font = police(34); c.textAlign = 'center';
+  c.fillText(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date()), W / 2, 1850);
+
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  if (!blob) return toast('Impossible de créer l\'image');
+  const fichier = new File([blob], `recap-${d.paquet.id}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier], title: APP_NAME }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = fichier.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('Image téléchargée');
+}
+window.__genererRecap = partagerRecap;
+
+// ---------- Ajouter un mot à un paquet perso (depuis le récap) ----------
+async function ajouterMot() {
+  const champ = document.createElement('input');
+  champ.type = 'text'; champ.maxLength = 60; champ.placeholder = 'Ton mot';
+  champ.setAttribute('aria-label', 'Mot à ajouter');
+  const perso = stock.lirePaquetsPerso();
+  const boutons = [
+    ...perso.map(p => ({ id: 'p:' + p.id, label: `Dans « ${p.nom} »`, style: 'gris' })),
+    { id: 'attente', label: 'Mettre de côté', style: 'blanc' },
+    { id: 'non', label: 'Annuler', style: 'texte-seul' },
+  ];
+  setTimeout(() => champ.focus(), 50);
+  const choix = await modale('Ajouter un mot', perso.length ? 'Choisis le paquet, ou garde-le de côté pour plus tard.' : 'Il ira dans tes mots de côté, prêts pour ton prochain paquet.', boutons, champ);
+  const mot = champ.value.replace(/\s+/g, ' ').trim();
+  if (choix === 'non' || !choix) return;
+  if (!mot) return toast('Écris un mot d\'abord');
+  if (choix === 'attente') {
+    const a = stock.lireAttente();
+    if (!a.some(m => m.toLowerCase() === mot.toLowerCase())) a.push(mot);
+    stock.ecrireAttente(a);
+    return toast(`« ${mot} » mis de côté (${a.length})`);
+  }
+  const id = choix.slice(2);
+  const liste = stock.lirePaquetsPerso();
+  const p = liste.find(x => x.id === id);
+  if (!p) return;
+  if (p.mots.some(m => m.toLowerCase() === mot.toLowerCase())) return toast('Ce mot y est déjà');
+  p.mots.push(mot);
+  stock.ecrirePaquetsPerso(liste);
+  etat.pioches.delete(id);
+  toast(`« ${mot} » ajouté à ${p.nom}`);
 }
 
 // ============================================================
@@ -736,6 +1101,7 @@ function afficherVainqueur() {
   bouts.push({ t: 'Bravo !', c: COULEURS_EQUIPES[tri[0].i], x: '50%', y: '52%', r: -8, h: 120, ts: 50 });
   collage($('#collage-vainqueur'), bouts);
   rendreTableau($('#vainqueur-tableau'), p);
+  stock.ajouterVictoire(gagnants.map(g => g.nom));
   afficher('vainqueur');
   sons.victoire();
   lancerConfettis();
@@ -811,6 +1177,11 @@ function ouvrirReglages() {
   $('#reg-seuil').value = r.seuil;
   $('#reg-seuil-val').textContent = r.seuil + '°';
   $('#reg-tactile').checked = r.tactile;
+  $('#reg-musique').checked = r.musique;
+  $('#reg-memoire').checked = r.memoriserVus;
+  const nm = stock.lireMasques().length;
+  $('#reg-masques').textContent = nm > 1 ? `Réafficher les ${nm} mots masqués` : nm === 1 ? 'Réafficher le mot masqué' : 'Aucun mot masqué';
+  $('#reg-masques').disabled = !nm;
   $('#reg-version').textContent = `${APP_NAME} · version ${APP_VERSION}`;
   $('#reg-diag').textContent = infosEcran();
 
@@ -951,13 +1322,14 @@ function clavierTest(e) {
 // ============================================================
 const editeur = { couleur: COULEURS[0] };
 
-function ouvrirEditeur(id = null) {
+function ouvrirEditeur(id = null, motsInitiaux = null) {
   etat.editeurId = id;
+  etat.depuisAttente = !!motsInitiaux;
   const p = id ? stock.lirePaquetsPerso().find(x => x.id === id) : null;
   $('#ed-nom').value = p ? p.nom : '';
   $('#ed-emoji').value = p ? p.emoji : '🃏';
   $('#ed-desc').value = p ? p.description : '';
-  $('#ed-mots').value = p ? p.mots.join('\n') : '';
+  $('#ed-mots').value = p ? p.mots.join('\n') : (motsInitiaux || []).join('\n');
   editeur.couleur = p ? p.couleur : COULEURS[Math.floor(Math.random() * COULEURS.length)];
   $('#editeur-titre').textContent = p ? 'Modifier' : 'Nouveau paquet';
   $('#ed-erreur').hidden = true;
@@ -1021,6 +1393,7 @@ function enregistrerEditeur(e) {
   if (!stock.ecrirePaquetsPerso(liste)) toast('Attention : stockage indisponible, le paquet sera perdu à la fermeture', 4000);
   else toast(i >= 0 ? 'Paquet modifié ✔' : 'Paquet créé ✔');
   etat.pioches.delete(v.paquet.id);
+  if (etat.depuisAttente) { stock.ecrireAttente([]); etat.depuisAttente = false; }
   rendreAccueil();
   ouvrirPaquet(v.paquet.id);
 }
@@ -1186,6 +1559,11 @@ function surClic(e) {
   if (cible.dataset.paquet) return ouvrirPaquet(cible.dataset.paquet);
   if (cible.dataset.filtre) return choisirFiltre(cible.dataset.filtre);
   if (cible.dataset.onglet) return allerOnglet(cible.dataset.onglet);
+  if (cible.dataset.variante) {
+    majReglage('variante', cible.dataset.variante);
+    return rendreVariantes();
+  }
+  if (cible.dataset.masquer) return basculerMasque(cible.dataset.masquer);
   if (cible.dataset.duree) return changerDuree(Number(cible.dataset.duree));
   if (cible.dataset.mode) {
     const m = cible.dataset.mode;
@@ -1212,6 +1590,26 @@ function surClic(e) {
     case 'creer-paquet': ouvrirEditeur(); break;
     case 'jouer': jouer(); break;
     case 'pause-jeu': etat.manche && etat.manche.pause(); break;
+    case 'buzz': etat.manche && etat.manche.geste('buzz', 'tactile'); break;
+    case 'partager-recap': partagerRecap(); break;
+    case 'ajouter-mot': ajouterMot(); break;
+    case 'paquet-attente': ouvrirEditeur(null, stock.lireAttente()); break;
+    case 'vider-attente':
+      modale('Vider les mots de côté ?', '', [{ id: 'non', label: 'Annuler' }, { id: 'oui', label: 'Vider', style: 'gris rouge' }])
+        .then(r => { if (r === 'oui') { stock.ecrireAttente([]); rendreMesPaquets(); } });
+      break;
+    case 'ouvrir-roue': ouvrirRoue(); break;
+    case 'tourner-roue': tournerRoue(); break;
+    case 'quitter-roue':
+      if (etat.mode === 'equipes' && etat.partie && !etat.partie.termine && etat.dernier) afficherScores();
+      else allerOnglet('accueil');
+      break;
+    case 'roue-jouer': if (roue.choisi) ouvrirPaquet(roue.choisi.id); break;
+    case 'tuto-suivant': suivantTuto(); break;
+    case 'tuto-passer': finTuto(); break;
+    case 'revoir-tuto': ouvrirTuto(); break;
+    case 'reinit-vus': stock.effacerVus(); etat.pioches.clear(); toast('Tous les mots peuvent ressortir'); break;
+    case 'reafficher-masques': stock.ecrireMasques([]); etat.pioches.clear(); toast('Mots masqués réaffichés'); ouvrirReglages(); break;
     case 'retourner-ecran': if (etat.manche) { etat.manche.retournerEcran(); toast('Écran retourné'); } break;
     case 'test-retourner': flux.retournerConvention(); if (test.detecteur) test.detecteur.neutre = -test.detecteur.neutre; toast('Sens inversé'); break;
     case 'reprendre': etat.manche && etat.manche.reprendre(); break;
@@ -1270,6 +1668,8 @@ function surClic(e) {
 function brancherEvenements() {
   document.addEventListener('click', surClic);
   brancherGlisserFeuille();
+  $('#roue-tabou').addEventListener('change', () => { if (!roue.tourne) preparerRoue(); });
+  $('#tuto-pages').addEventListener('scroll', () => majTuto(), { passive: true });
 
   // Réglages
   $('#reg-son').addEventListener('change', e => majReglage('son', e.target.checked));
@@ -1277,6 +1677,8 @@ function brancherEvenements() {
   $('#reg-inverser').addEventListener('change', e => majReglage('inverser', e.target.checked));
   $('#test-inverser').addEventListener('change', e => majReglage('inverser', e.target.checked));
   $('#reg-tactile').addEventListener('change', e => majReglage('tactile', e.target.checked));
+  $('#reg-musique').addEventListener('change', e => majReglage('musique', e.target.checked));
+  $('#reg-memoire').addEventListener('change', e => { majReglage('memoriserVus', e.target.checked); stock.setMemoireVus(e.target.checked); etat.pioches.clear(); });
   $('#reg-seuil').addEventListener('input', e => {
     const v = Number(e.target.value);
     $('#reg-seuil-val').textContent = v + '°';
@@ -1325,11 +1727,14 @@ function initialiser() {
   $$('[data-nom-app]').forEach(el => { el.textContent = APP_NAME; });
   audio.installerDeblocageAuto();
   audio.setSon(etat.reglages.son);
+  stock.setMemoireVus(etat.reglages.memoriserVus);
   brancherEvenements();
   rendreAccueil();
 
   // iOS 13+ : écran d'autorisation des capteurs au premier lancement
-  if (permissionNecessaire() && !stock.lireCapteursAutorises()) {
+  if (!stock.lireTutoVu()) {
+    ouvrirTuto();
+  } else if (permissionNecessaire() && !stock.lireCapteursAutorises()) {
     collage($('#collage-autorisation'), COLLAGE_ACCUEIL);
     afficher('autorisation');
   }

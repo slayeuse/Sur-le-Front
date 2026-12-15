@@ -622,3 +622,109 @@ html { min-height: calc(100% + env(safe-area-inset-top)); }
   @supports (height: 100lvh) { #ecran-jeu { height: max(100%, 100vh, 100lvh); } }
 }
 .diag { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--gris-3); -webkit-user-select: text; user-select: text; }
+
+/* ============================================================
+   v1.2 — variantes, buzz, roue, tuto, records
+   ============================================================ */
+.variantes button { font-size: 15px; padding-left: 4px; padding-right: 4px; }
+#fiche-variante-aide { margin-top: 8px; min-height: 20px; }
+
+/* Jeu : buzz, malus, sprint */
+.pivot[data-etat="buzz"] { --fond: var(--corail); --encre: #000; }
+.btn-buzz {
+  display: none; position: absolute; z-index: 3;
+  left: 50%; bottom: var(--marge); transform: translateX(-50%);
+  min-height: 54px; padding: 0 30px; border: 0; border-radius: 999px;
+  background: #000; color: var(--corail); font-size: 20px; font-weight: 700; letter-spacing: -0.02em;
+}
+.btn-buzz:active { transform: translateX(-50%) scale(0.94); }
+.avec-buzz[data-etat="mot"] .btn-buzz { display: block; }
+.avec-buzz .jeu-centre { bottom: calc(var(--marge) + 64px); }
+.chrono.malus { animation: malus 0.6s ease-out; }
+@keyframes malus { 0% { transform: scale(1); background: var(--corail); } 20% { transform: scale(1.25) rotate(-6deg); background: var(--corail); } 100% { transform: none; } }
+.etiquette-mode.chaud { background: var(--jaune); color: #000; animation: battement 0.8s infinite; }
+
+/* Récap */
+.badge-record {
+  display: inline-block; margin: 10px 4px 0; transform: rotate(-4deg);
+  background: var(--jaune); color: #000; border-radius: 999px; padding: 9px 18px;
+  font-size: 18px; font-weight: 700; letter-spacing: -0.02em;
+  animation: tampon 0.5s 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+#recap-detail { margin-top: 6px; }
+.mots li { display: flex; align-items: center; gap: 7px; }
+.mots li .pilule { flex: 1; min-width: 0; }
+.pilule.buzz { background: var(--corail); color: #000; }
+.pilule.masque { opacity: 0.35; }
+.masquer { flex: none; width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--gris-1); color: var(--texte-2); display: grid; place-items: center; transition: transform 0.12s, background 0.2s; }
+.masquer svg { width: 22px; height: 22px; }
+.masquer:active { transform: scale(0.9); }
+.masquer.actif { background: #fff; color: #000; }
+.icone-texte { display: inline-block; width: 15px; height: 15px; vertical-align: -2px; }
+
+/* Roue des catégories : pilules qui défilent et ralentissent */
+.roue-fenetre {
+  position: relative; height: 264px; overflow: hidden; margin: 10px 0 14px;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+}
+.roue-bande { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: 8px; will-change: transform; }
+.roue-bande .pilule { min-height: 58px; height: 58px; padding-top: 0; padding-bottom: 0; }
+.roue-bande .pilule-nom { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: 24px; }
+.roue-repere { position: absolute; left: -4px; right: -4px; top: 99px; height: 66px; border-radius: 999px; box-shadow: inset 0 0 0 3px #fff; pointer-events: none; }
+.roue-resultat { text-align: center; font-size: 26px; font-weight: 700; letter-spacing: -0.035em; min-height: 32px; margin: 0 0 6px; }
+.roue-resultat.vu { animation: tampon 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.pilule.roue { box-shadow: inset 0 0 0 2px var(--gris-2); background: var(--noir); color: var(--texte); }
+.pilule.roue .pilule-info svg { width: 24px; height: 24px; display: inline-block; }
+
+/* Parties : records et stats */
+.stats-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 7px; }
+.stat { background: var(--gris-1); border-radius: 28px; padding: 16px 20px; }
+.stat strong { display: block; font-size: 34px; letter-spacing: -0.05em; line-height: 1; }
+.stat span { color: var(--texte-2); font-size: 13px; }
+.puces-mots { display: flex; flex-wrap: wrap; gap: 6px; }
+.puces-mots span { background: var(--gris-1); border-radius: 999px; padding: 8px 14px; font-size: 15px; font-weight: 600; }
+.puces-mots span small { color: var(--texte-2); font-weight: 500; margin-left: 4px; }
+
+/* Mots mis de côté */
+.attente { background: var(--gris-1); border-radius: 30px; padding: 18px 18px 14px; margin-top: 14px; }
+.attente p { margin: 0 0 10px; font-weight: 700; }
+.attente .puces-mots span { background: #000; }
+.attente .btn { margin-top: 12px; min-height: 48px; font-size: 16px; }
+
+/* Modale : contenu libre (ajout de mot) */
+#modale-contenu:empty { display: none; }
+#modale-contenu { margin: -6px 0 16px; display: grid; gap: 8px; }
+#modale-contenu input { background: #000; }
+
+/* Tuto */
+.ecran-tuto { display: flex; flex-direction: column; justify-content: center; padding-left: 0; padding-right: 0; }
+.ecran-tuto > .btn { width: calc(100% - 44px); max-width: 420px; }
+.tuto-pages {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  max-width: none !important; width: 100%;
+}
+.tuto-pages::-webkit-scrollbar { display: none; }
+.tuto-page { flex: 0 0 100%; scroll-snap-align: center; text-align: center; padding: 0 28px; box-sizing: border-box; }
+.tuto-page .texte { color: var(--texte-2); max-width: 380px; margin: 8px auto 0; }
+.tuto-illu { position: relative; height: 300px; display: grid; place-items: center; perspective: 700px; }
+.tel {
+  width: 250px; height: 128px; border: 6px solid #fff; border-radius: 30px; padding: 6px;
+  transform-style: preserve-3d;
+}
+.tel-ecran { width: 100%; height: 100%; border-radius: 20px; display: grid; place-items: center; color: #000; font-size: 36px; font-weight: 700; letter-spacing: -0.04em; }
+.tel-ecran.jaune { background: var(--jaune); }
+.tel-ecran.vert { background: var(--vert); }
+.tel-ecran.orange { background: var(--orange); }
+.tel.bas { animation: penche-bas 2.4s ease-in-out infinite; }
+.tel.haut { animation: penche-haut 2.4s ease-in-out infinite; }
+@keyframes penche-bas { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: rotateX(48deg) translateY(16px); } 100% { transform: rotateX(0); } }
+@keyframes penche-haut { 0%, 20% { transform: rotateX(0); } 50%, 75% { transform: rotateX(-48deg) translateY(-16px); } 100% { transform: rotateX(0); } }
+.tuto-etiquette { position: absolute; bottom: 40px; transform: rotate(-4deg); background: #fff; color: #000; border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; }
+.tuto-fleche { position: absolute; bottom: 22px; width: 44px; height: 44px; color: #fff; animation: rebondit 1.2s ease-in-out infinite; }
+.tuto-fleche.haut { top: 22px; bottom: auto; transform: rotate(180deg); animation-name: rebondit-haut; }
+@keyframes rebondit { 50% { transform: translateY(8px); } }
+@keyframes rebondit-haut { 0%, 100% { transform: rotate(180deg); } 50% { transform: rotate(180deg) translateY(8px); } }
+.tuto-points { display: flex; justify-content: center; gap: 8px; margin: 22px auto 22px; }
+.tuto-points i { width: 8px; height: 8px; border-radius: 999px; background: var(--gris-3); transition: width 0.25s, background 0.25s; }
+.tuto-points i.actif { width: 24px; background: #fff; }

@@ -21,6 +21,17 @@ entièrement joué (pendant la même session).
 L'app a une barre d'onglets en bas (Jouer, Mes paquets, Parties, Réglages). La fiche d'un paquet monte
 du bas de l'écran ; on la ferme avec la croix, en touchant le fond, ou en la faisant glisser vers le bas.
 
+## Nouveautés de la v1.2
+
+- **Tuto** au premier lancement (3 écrans), à revoir depuis les réglages.
+- **La roue** : des pilules qui défilent et ralentissent pour tirer le paquet au hasard (accueil et scores d'équipe).
+- **Variantes** dans la fiche d'un paquet : Classique, Survie (passer = −5 s), Sprint final (×2 sur les 10 dernières secondes), Mime (sans parler).
+- **Buzz** en Tabou express : les autres touchent « Buzz ! » si un mot interdit est dit (−1 point).
+- **Musique de tension** générée, qui accélère sur les 10 dernières secondes (réglage on/off).
+- **Récap** : image à partager (format story), nouveau record, bouton pour ne plus revoir un mot, ajout d'un mot à un paquet perso (ou mis de côté).
+- **Parties** : manches jouées, mots trouvés, records par paquet, mots qui résistent, équipe la plus forte.
+- **Mots déjà vus mémorisés** d'une soirée à l'autre (réglage + réinitialisation).
+
 ## Arborescence
 
 ```

@@ -237,11 +237,11 @@ export class Enregistreur {
     const b = this.etat.bandeau;
     const bandeauVisible = b && performance.now() - b.t < 1100;
     if (bandeauVisible) {
-      const trouve = b.type === 'trouve';
-      pilule(40, HAUTEUR - 170, LARGEUR - 80, 130, trouve ? '#2ec66b' : '#f47b3f');
+      const trouve = b.type === 'trouve', buzz = b.type === 'buzz';
+      pilule(40, HAUTEUR - 170, LARGEUR - 80, 130, trouve ? '#2ec66b' : buzz ? '#ee5d5b' : '#f47b3f');
       c.fillStyle = '#000';
       c.font = police(86);
-      c.fillText(trouve ? 'Trouvé !' : 'Passe', LARGEUR / 2, HAUTEUR - 102);
+      c.fillText(trouve ? 'Trouvé !' : buzz ? 'Buzz !' : 'Passe', LARGEUR / 2, HAUTEUR - 102);
     }
 
     // --- Signature ---

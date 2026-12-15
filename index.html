@@ -32,6 +32,9 @@
     <symbol id="i-jouer" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
     <symbol id="i-paquets" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="6" rx="3"/><rect x="4" y="14" width="16" height="6" rx="3"/></g></symbol>
     <symbol id="i-parties" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-masquer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 4l16 16"/></g></symbol>
+    <symbol id="i-roue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/></g></symbol>
+    <symbol id="i-fleche" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-fermer" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
   </svg>
 
@@ -70,6 +73,7 @@
     <h1 class="titre-app">Mes paquets</h1>
     <p class="note" id="mes-paquets-vide">Crée tes propres paquets (10 mots minimum), puis partage-les par lien ou en fichier.</p>
     <div class="liste-pilules" id="liste-perso"></div>
+    <div id="attente"></div>
     <div class="actions">
       <button class="btn blanc" data-action="creer-paquet">Créer un paquet</button>
       <button class="btn gris" data-action="importer-paquet">Importer un fichier .json</button>
@@ -80,6 +84,7 @@
   <section class="ecran racine" id="ecran-parties" hidden>
     <h1 class="titre-app">Parties</h1>
     <div id="parties-equipes"></div>
+    <div id="parties-stats"></div>
     <p class="etiquette">Dernières parties</p>
     <ul class="liste-pilules historique" id="reg-historique"></ul>
   </section>
@@ -111,6 +116,10 @@
 
       <p class="etiquette">Durée</p>
       <div class="onglets large" id="fiche-durees"></div>
+
+      <p class="etiquette">Variante</p>
+      <div class="onglets large variantes" id="fiche-variantes"></div>
+      <p class="note centre" id="fiche-variante-aide"></p>
 
       <label class="ligne-interrupteur">
         <span>Filmer les amis</span>
@@ -150,6 +159,7 @@
       <button class="btn-pause" data-action="pause-jeu" aria-label="Pause"><i></i><i></i></button>
       <div class="chrono" aria-live="off">60</div>
       <div class="etiquette-mode" hidden>Tabou express</div>
+      <button type="button" class="btn-buzz" data-action="buzz" aria-label="Buzz : un mot interdit a été dit">Buzz !</button>
       <div class="jeu-centre">
         <div class="mot-boite"><div class="mot"></div></div>
         <div class="interdits" hidden></div>
@@ -170,15 +180,19 @@
   <section class="ecran" id="ecran-recap" hidden>
     <p class="etiquette" id="recap-sur"></p>
     <div class="score"><span class="score-valeur" id="recap-score">0</span><span class="score-label" id="recap-label">mots trouvés</span></div>
-    <p class="etiquette">Touche un mot pour corriger</p>
+    <div class="badge-record" id="recap-record" hidden>Nouveau record !</div>
+    <p class="note" id="recap-detail" hidden></p>
+    <p class="etiquette">Touche un mot pour corriger · <svg class="icone-texte" aria-hidden="true"><use href="#i-masquer"/></svg> pour ne plus le revoir</p>
     <ol class="liste-pilules mots" id="recap-mots"></ol>
     <p class="note centre" id="recap-video" hidden></p>
     <div class="actions">
+      <button class="btn blanc" data-action="partager-recap">Partager le récap</button>
       <button class="btn blanc" data-action="voir-video" hidden>Voir la vidéo</button>
       <button class="btn blanc" data-action="equipe-suivante" hidden>Équipe suivante</button>
       <button class="btn gris" data-action="rejouer">Rejouer ce paquet</button>
       <button class="btn gris" data-action="joueur-suivant">Joueur suivant</button>
       <button class="btn gris" data-action="changer-paquet">Changer de paquet</button>
+      <button class="btn texte-seul" data-action="ajouter-mot">+ Ajouter un mot à mes paquets</button>
     </div>
   </section>
 
@@ -201,6 +215,7 @@
     <p class="etiquette">Durée d'une manche</p>
     <div class="onglets large" id="reg-durees"></div>
     <label class="ligne-interrupteur"><span>Son</span><input type="checkbox" id="reg-son"><span class="curseur"></span></label>
+    <label class="ligne-interrupteur"><span>Musique de tension<small>pendant la manche</small></span><input type="checkbox" id="reg-musique"><span class="curseur"></span></label>
     <label class="ligne-interrupteur"><span>Filmer par défaut</span><input type="checkbox" id="reg-video"><span class="curseur"></span></label>
 
     <p class="etiquette">Gestes</p>
@@ -212,6 +227,14 @@
     </div>
     <label class="ligne-interrupteur"><span>Toucher l'écran<small>droite = trouvé, gauche = passer</small></span><input type="checkbox" id="reg-tactile"><span class="curseur"></span></label>
     <button class="btn gris" data-action="tester-gestes">Tester les gestes</button>
+
+    <p class="etiquette">Mots</p>
+    <label class="ligne-interrupteur"><span>Ne pas revoir les mêmes mots<small>d'une soirée à l'autre</small></span><input type="checkbox" id="reg-memoire"><span class="curseur"></span></label>
+    <button class="btn gris" data-action="reinit-vus">Réinitialiser les mots déjà vus</button>
+    <button class="btn gris" data-action="reafficher-masques" id="reg-masques">Mots masqués : aucun</button>
+
+    <p class="etiquette">Aide</p>
+    <button class="btn gris" data-action="revoir-tuto">Revoir le tuto</button>
 
     <p class="etiquette">Données</p>
     <button class="btn gris" data-action="importer-paquet">Importer un paquet (.json)</button>
@@ -298,6 +321,7 @@
     <ol class="liste-pilules" id="tableau-scores"></ol>
     <div class="actions">
       <button class="btn blanc" data-action="scores-jouer">Jouer</button>
+      <button class="btn gris" data-action="ouvrir-roue">Tourner la roue</button>
       <button class="btn gris" data-action="scores-changer">Choisir un autre paquet</button>
       <button class="btn texte-seul" data-action="arreter-equipes">Arrêter la partie</button>
     </div>
@@ -315,6 +339,56 @@
     <button class="btn texte-seul" data-action="fin-equipes">Accueil</button>
   </section>
 
+  <!-- ===================== ROUE DES CATÉGORIES ===================== -->
+  <section class="ecran" id="ecran-roue" hidden>
+    <header class="barre">
+      <button class="rond petit" data-action="quitter-roue" aria-label="Retour"><svg><use href="#i-retour"/></svg></button>
+      <span class="titre-barre">La roue</span>
+    </header>
+    <p class="etiquette centre">Le hasard choisit le paquet de la manche</p>
+    <div class="roue-fenetre" aria-hidden="true">
+      <div class="roue-bande" id="roue-bande"></div>
+      <div class="roue-repere"></div>
+    </div>
+    <p class="roue-resultat" id="roue-resultat" aria-live="polite"></p>
+    <button class="btn blanc jouer" data-action="tourner-roue" id="btn-tourner">Tourner</button>
+    <button class="btn gris" data-action="roue-jouer" id="btn-roue-jouer" hidden>Voir le paquet</button>
+    <label class="ligne-interrupteur"><span>Inclure le Tabou express</span><input type="checkbox" id="roue-tabou" checked><span class="curseur"></span></label>
+  </section>
+
+  <!-- ===================== TUTO (premier lancement) ===================== -->
+  <section class="ecran ecran-tuto" id="ecran-tuto" hidden>
+    <div class="tuto-pages" id="tuto-pages">
+      <div class="tuto-page">
+        <div class="tuto-illu" aria-hidden="true">
+          <div class="tel"><div class="tel-ecran jaune">Pizza</div></div>
+          <span class="tuto-etiquette">écran vers tes amis</span>
+        </div>
+        <h2>Le mot est sur ton front</h2>
+        <p class="texte">Pose le téléphone sur ton front, en paysage. Tu ne vois pas le mot : tes amis te le font deviner.</p>
+      </div>
+      <div class="tuto-page">
+        <div class="tuto-illu" aria-hidden="true">
+          <div class="tel bas"><div class="tel-ecran vert">Trouvé !</div></div>
+          <svg class="tuto-fleche"><use href="#i-fleche"/></svg>
+        </div>
+        <h2>Trouvé ? Écran vers le sol</h2>
+        <p class="texte">Penche la tête en avant, l'écran vers le sol. Ding ! Le mot suivant arrive quand tu te redresses.</p>
+      </div>
+      <div class="tuto-page">
+        <div class="tuto-illu" aria-hidden="true">
+          <div class="tel haut"><div class="tel-ecran orange">Passe</div></div>
+          <svg class="tuto-fleche haut"><use href="#i-fleche"/></svg>
+        </div>
+        <h2>Trop dur ? Écran vers le plafond</h2>
+        <p class="texte">Penche la tête en arrière pour passer. Le plus de mots avant la fin du chrono !</p>
+      </div>
+    </div>
+    <div class="tuto-points" id="tuto-points" aria-hidden="true"><i class="actif"></i><i></i><i></i></div>
+    <button class="btn blanc" data-action="tuto-suivant" id="tuto-suivant">Suivant</button>
+    <button class="btn texte-seul" data-action="tuto-passer">Passer</button>
+  </section>
+
   <!-- ===================== BARRE D'ONGLETS ===================== -->
   <nav class="barre-onglets" id="barre-onglets" aria-label="Navigation principale">
     <button type="button" data-onglet="accueil"><svg><use href="#i-jouer"/></svg><span>Jouer</span></button>
@@ -328,6 +402,7 @@
     <div class="modale-carte" role="dialog" aria-modal="true" aria-labelledby="modale-titre">
       <h2 id="modale-titre"></h2>
       <p id="modale-texte"></p>
+      <div id="modale-contenu"></div>
       <div class="modale-actions" id="modale-actions"></div>
     </div>
   </div>
